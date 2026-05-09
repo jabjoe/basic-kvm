@@ -78,7 +78,10 @@ class AppWindow(Gtk.ApplicationWindow):
         if self._pipeline:
             self._pipeline.set_state(Gst.State.PLAYING)
         self._setup()
-        
+
+    def _on_size_allocate(self, wdgt, allocation):
+        print(allocation.width, allocation.height)
+
     def _setup(self):
         logger.info(f"Webcam:{self._webcam} SerialInput:{self._inputserial}")
 
@@ -89,12 +92,13 @@ class AppWindow(Gtk.ApplicationWindow):
  
         s= f'v4l2src do-timestamp=true device={self._webcam} name=pipestart \
  ! decodebin3 name=decodesrc ! queue ! pulsesink name=audiosink\
- decodesrc. ! queue ! gtksink name=sinkgtkobj'
+ decodesrc. ! queue ! videoscale ! video/x-raw,width=800,height=600 ! gtksink name=sinkgtkobj'
         self._pipeline = Gst.parse_launch(s)
         sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
         self._vidwidget = sinkgtkobj.props.widget
-        self._box.add(self._vidwidget)
-        self._vidwidget.realize()
+        self._vidwidget.connect('size-allocate', self._on_size_allocate)
+        self._box.pack_start(self._vidwidget, True, True, 0)
+        self.show_all()
  
         transport = SerialTransport(port=self._inputserial, baudrate=115200)
         self._ch9329 = CH9329(transport)
@@ -103,8 +107,7 @@ class AppWindow(Gtk.ApplicationWindow):
 
 def on_activate(app):
     win = AppWindow(app)
-    #win.show_all()
-    win.present()
+    win.show_all()
 
 
 app = Gtk.Application(application_id='com.zetcode.Simple')
