@@ -1,0 +1,113 @@
+#! /usr/bin/env python3
+import logging
+import sys
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gst', '1.0')
+from gi.repository import Gtk, Gdk, Gst
+
+from pych9329 import CH9329, SerialTransport
+
+logger = logging.getLogger(__name__)
+
+logger.setLevel(logging.INFO)
+
+Gst.init(sys.argv)
+
+class AppWindow(Gtk.ApplicationWindow):
+
+    def __init__(self, app):
+        super(AppWindow, self).__init__(application=app)
+
+        self.set_title('KVM')
+        self.set_default_size(800, 600)
+        self._box = Gtk.Box()
+        self.add(self._box)
+        self.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
+
+        self._webcam = '/dev/video0'
+        self._inputserial = '/dev/ttyUSB0'
+        self._pipeline = None
+        self._vidwidget = None 
+        self._prev_mouse = [0, 0]
+        self._mouse_buttons = 0
+
+        self.connect('show', self._on_show)
+        self.connect('key-release-event', self._on_key_release_event)
+        self.connect('motion-notify-event', self._on_motion_notify_event)
+        self.connect('button-press-event', self._on_button_press_event)
+
+    def _on_key_release_event(self, appwin, event):
+        if not self._ch9329:
+            return
+
+        has_ctrl = event.state & Gdk.ModifierType.CONTROL_MASK
+        has_shift = event.state & Gdk.ModifierType.SHIFT_MASK
+        has_alt = event.state & Gdk.ModifierType.GDK_MOD1_MASK
+        has_super = event.state & Gdk.ModifierType.GDK_SUPER_MASK
+
+        mod = 0
+        mod |= 1 if has_ctrl else 0
+        mod |= 2 if has_shift else 0
+        mod |= 4 if has_alt else 0
+        mod |= 8 if has_super else 0
+
+        self._ch9329.send_keyboard(modifier=mod,
+                                   keycodes=[event.hardware_keycode])
+
+    def _on_button_press_event(self, appwin, event):
+        if event.type == Gdk.EventType.BUTTON_RELEASE:
+            self._mouse_buttons ^= event.button 
+        else:
+            self._mouse_buttons |= event.button 
+
+
+    def _on_motion_notify_event(self, appwin, event):
+        if not self._ch9329:
+            return
+
+        pos = [event.x, event.y]
+        dx = pos[0] - self._prev_mouse[0]
+        dy = pos[1] - self._prev_mouse[1]
+        self._ch9329.send_mouse_rel(dx=int(dx),
+                                    dy=int(dy),
+                                    buttons = self._mouse_buttons)
+        self._prev_mouse = pos
+
+    def _on_show(self, userdata):
+        if self._pipeline:
+            self._pipeline.set_state(Gst.State.PLAYING)
+        self._setup()
+        
+    def _setup(self):
+        logger.info(f"Webcam:{self._webcam} SerialInput:{self._inputserial}")
+
+        if self._vidwidget:
+            self._box.remove(self._vidwidget)
+        if self._pipeline:
+            self._pipeline.set_state(Gst.State.PAUSED)
+ 
+        s= f'v4l2src do-timestamp=true device={self._webcam} name=pipestart \
+ ! decodebin3 name=decodesrc ! queue ! pulsesink name=audiosink\
+ decodesrc. ! queue ! gtksink name=sinkgtkobj'
+        self._pipeline = Gst.parse_launch(s)
+        sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
+        self._vidwidget = sinkgtkobj.props.widget
+        self._box.add(self._vidwidget)
+        self._vidwidget.realize()
+ 
+        transport = SerialTransport(port=self._inputserial, baudrate=115200)
+        self._ch9329 = CH9329(transport)
+
+
+
+def on_activate(app):
+    win = AppWindow(app)
+    #win.show_all()
+    win.present()
+
+
+app = Gtk.Application(application_id='com.zetcode.Simple')
+app.connect('activate', on_activate)
+app.run(sys.argv)
+
