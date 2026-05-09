@@ -25,12 +25,13 @@ class AppWindow(Gtk.ApplicationWindow):
         self.add(self._box)
         self.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
 
-        self._webcam = '/dev/video0'
-        self._inputserial = '/dev/ttyUSB0'
+        self._webcam = None
+        self._inputserial = None
         self._pipeline = None
         self._vidwidget = None 
         self._prev_mouse = [0, 0]
         self._mouse_buttons = 0
+        self._sinkgtkobj = None
 
         self._vidsize = None
 
@@ -77,7 +78,7 @@ class AppWindow(Gtk.ApplicationWindow):
         self._prev_mouse = pos
 
     def _on_show(self, userdata):
-        self._setup((800,600), self._webcam, self._inputserial)
+        self._setup((800,600), "/dev/video0", "/dev/ttyUSB0")
 
     def _on_size_allocate(self, wdgt, allocation):
         vidsize = (allocation.width, allocation.height)
@@ -86,33 +87,33 @@ class AppWindow(Gtk.ApplicationWindow):
     def _setup(self, newvidsize, webcam, inputserial):
         logger.info(f"Size:{newvidsize} Webcam:{webcam} SerialInput:{inputserial}")
 
-        if self._vidsize == newvidsize and self._webcam == webcam and self._inputserial == inputserial:
-            return
+        if self._webcam != webcam:
+            self._webcam = webcam
+            if self._vidwidget:
+                self._box.remove(self._vidwidget)
 
-        self._vidsize = newvidsize
-        self._webcam = webcam
-        self._inputserial = inputserial
+            if self._pipeline:
+                self._pipeline.set_state(Gst.State.PAUSED)
 
-        if self._vidwidget:
-            self._box.remove(self._vidwidget)
-
-        if self._pipeline:
-            self._pipeline.set_state(Gst.State.PAUSED)
-
-        s= f'v4l2src do-timestamp=true device={self._webcam} name=pipestart \
- ! decodebin3 name=decodesrc ! queue ! pulsesink name=audiosink\
+            s= f'v4l2src do-timestamp=true device={self._webcam} name=pipestart \
+! decodebin3 name=decodesrc ! queue ! pulsesink name=audiosink\
  decodesrc. ! queue ! videoscale ! video/x-raw,width={newvidsize[0]},height={newvidsize[1]} ! gtksink name=sinkgtkobj'
-        self._pipeline = Gst.parse_launch(s)
-        sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
-        self._vidwidget = sinkgtkobj.props.widget
-        self._vidwidget.connect('size-allocate', self._on_size_allocate)
-        self._box.pack_start(self._vidwidget, True, True, 0)
-        self._pipeline.set_state(Gst.State.PLAYING)
-        self._vidwidget.show_all()
+            self._pipeline = Gst.parse_launch(s)
+            self._sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
+            self._vidwidget = self._sinkgtkobj.props.widget
+            self._vidwidget.connect('size-allocate', self._on_size_allocate)
+            self._box.pack_start(self._vidwidget, True, True, 0)
+            self._pipeline.set_state(Gst.State.PLAYING)
+            self._vidwidget.show_all()
+            self._vidsize = newvidsize
+        elif self._vidsize != newvidsize:
+            self._vidsize = newvidsize
 
-        self._ch9329 = None # Make sure serial is released if previous open.
-        transport = SerialTransport(port=self._inputserial, baudrate=115200)
-        self._ch9329 = CH9329(transport)
+        if self._inputserial != inputserial:
+            self._inputserial = inputserial
+            self._ch9329 = None # Make sure serial is released if previous open.
+            transport = SerialTransport(port=self._inputserial, baudrate=115200)
+            self._ch9329 = CH9329(transport)
 
 
 
