@@ -32,6 +32,8 @@ class AppWindow(Gtk.ApplicationWindow):
         self._prev_mouse = [0, 0]
         self._mouse_buttons = 0
 
+        self._vidsize = None
+
         self.connect('show', self._on_show)
         self.connect('key-release-event', self._on_key_release_event)
         self.connect('motion-notify-event', self._on_motion_notify_event)
@@ -75,31 +77,40 @@ class AppWindow(Gtk.ApplicationWindow):
         self._prev_mouse = pos
 
     def _on_show(self, userdata):
-        if self._pipeline:
-            self._pipeline.set_state(Gst.State.PLAYING)
-        self._setup()
+        self._setup((800,600), self._webcam, self._inputserial)
 
     def _on_size_allocate(self, wdgt, allocation):
-        print(allocation.width, allocation.height)
+        vidsize = (allocation.width, allocation.height)
+        self._setup(vidsize, self._webcam, self._inputserial)
 
-    def _setup(self):
-        logger.info(f"Webcam:{self._webcam} SerialInput:{self._inputserial}")
+    def _setup(self, newvidsize, webcam, inputserial):
+        logger.info(f"Size:{newvidsize} Webcam:{webcam} SerialInput:{inputserial}")
+
+        if self._vidsize == newvidsize and self._webcam == webcam and self._inputserial == inputserial:
+            return
+
+        self._vidsize = newvidsize
+        self._webcam = webcam
+        self._inputserial = inputserial
 
         if self._vidwidget:
             self._box.remove(self._vidwidget)
+
         if self._pipeline:
             self._pipeline.set_state(Gst.State.PAUSED)
- 
+
         s= f'v4l2src do-timestamp=true device={self._webcam} name=pipestart \
  ! decodebin3 name=decodesrc ! queue ! pulsesink name=audiosink\
- decodesrc. ! queue ! videoscale ! video/x-raw,width=800,height=600 ! gtksink name=sinkgtkobj'
+ decodesrc. ! queue ! videoscale ! video/x-raw,width={newvidsize[0]},height={newvidsize[1]} ! gtksink name=sinkgtkobj'
         self._pipeline = Gst.parse_launch(s)
         sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
         self._vidwidget = sinkgtkobj.props.widget
         self._vidwidget.connect('size-allocate', self._on_size_allocate)
         self._box.pack_start(self._vidwidget, True, True, 0)
-        self.show_all()
- 
+        self._pipeline.set_state(Gst.State.PLAYING)
+        self._vidwidget.show_all()
+
+        self._ch9329 = None # Make sure serial is released if previous open.
         transport = SerialTransport(port=self._inputserial, baudrate=115200)
         self._ch9329 = CH9329(transport)
 
