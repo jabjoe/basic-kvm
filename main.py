@@ -46,8 +46,8 @@ class AppWindow(Gtk.ApplicationWindow):
 
         has_ctrl = event.state & Gdk.ModifierType.CONTROL_MASK
         has_shift = event.state & Gdk.ModifierType.SHIFT_MASK
-        has_alt = event.state & Gdk.ModifierType.GDK_MOD1_MASK
-        has_super = event.state & Gdk.ModifierType.GDK_SUPER_MASK
+        has_alt = event.state & Gdk.ModifierType.MOD1_MASK
+        has_super = event.state & Gdk.ModifierType.SUPER_MASK
 
         mod = 0
         mod |= 1 if has_ctrl else 0
