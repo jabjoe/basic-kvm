@@ -8,9 +8,9 @@ from gi.repository import Gtk, Gdk, Gst
 
 from pych9329 import CH9329, SerialTransport
 
-logger = logging.getLogger(__name__)
+logging.basicConfig(stream=sys.stdout, level=logging.INFO)
 
-logger.setLevel(logging.INFO)
+logger = logging.getLogger(__name__)
 
 Gst.init(sys.argv)
 
