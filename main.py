@@ -96,8 +96,7 @@ class AppWindow(Gtk.ApplicationWindow):
                 self._pipeline.set_state(Gst.State.PAUSED)
 
             s= f'v4l2src do-timestamp=true device={self._webcam} name=pipestart \
-! decodebin3 name=decodesrc ! queue ! pulsesink name=audiosink\
- decodesrc. ! queue ! videoconvert ! videoscale ! video/x-raw,width={newvidsize[0]},height={newvidsize[1]} ! gtksink name=sinkgtkobj'
+! decodebin3 name=decodesrc ! videoconvert ! videoscale ! video/x-raw,width={newvidsize[0]},height={newvidsize[1]} ! gtksink name=sinkgtkobj'
             self._pipeline = Gst.parse_launch(s)
             self._sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
             self._vidwidget = self._sinkgtkobj.props.widget
