@@ -39,6 +39,7 @@ class AppWindow(Gtk.ApplicationWindow):
         self.connect('key-release-event', self._on_key_release_event)
         self.connect('motion-notify-event', self._on_motion_notify_event)
         self.connect('button-press-event', self._on_button_press_event)
+        self.resizable = True
 
     def _on_key_release_event(self, appwin, event):
         if not self._ch9329:
@@ -121,7 +122,8 @@ class AppWindow(Gtk.ApplicationWindow):
             caps = self._sinkgtkobj.pads[0].get_current_caps()
             for n in range(caps.get_size()):
                 s = caps.get_structure(n)
-                print("s",s)
+                s.set_value("width", newvidsize[0]);
+                s.set_value("height", newvidsize[1]);
             self._vidsize = newvidsize
 
         if self._inputserial != inputserial:
