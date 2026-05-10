@@ -29,11 +29,11 @@ class AppWindow(Gtk.ApplicationWindow):
         self._inputserial = None
         self._pipeline = None
         self._vidwidget = None 
-        self._prev_mouse = [0, 0]
         self._mouse_buttons = 0
         self._sinkgtkobj = None
-
+        self._srcobj = None
         self._vidsize = None
+        self._camsize = None
 
         self.connect('show', self._on_show)
         self.connect('key-release-event', self._on_key_release_event)
@@ -69,13 +69,12 @@ class AppWindow(Gtk.ApplicationWindow):
         if not self._ch9329:
             return
 
-        pos = [event.x, event.y]
-        dx = pos[0] - self._prev_mouse[0]
-        dy = pos[1] - self._prev_mouse[1]
-        self._ch9329.send_mouse_rel(dx=int(dx),
-                                    dy=int(dy),
+        x = (event.x / self._vidsize[0]) * self._camsize[0]
+        y = (event.y / self._vidsize[1]) * self._camsize[1]
+
+        self._ch9329.send_mouse_abs(x=int(x),
+                                    y=int(y),
                                     buttons = self._mouse_buttons)
-        self._prev_mouse = pos
 
     def _on_show(self, userdata):
         self._setup((800,600), "/dev/video0", "/dev/ttyUSB0")
@@ -83,6 +82,17 @@ class AppWindow(Gtk.ApplicationWindow):
     def _on_size_allocate(self, wdgt, allocation):
         vidsize = (allocation.width, allocation.height)
         self._setup(vidsize, self._webcam, self._inputserial)
+        if self._srcobj:
+            caps = self._srcobj.pads[0].get_current_caps()
+            for n in range(caps.get_size()):
+                s = caps.get_structure(n)
+                w = s.get_int("width")
+                h = s.get_int("height")
+                if w[0] and h[0]:
+                    w = w[1]
+                    h = h[1]
+                    self._camsize = (w, h)
+                    logger.info(f"Screen map {(w,h)} -> {vidsize}")
 
     def _setup(self, newvidsize, webcam, inputserial):
         logger.info(f"Size:{newvidsize} Webcam:{webcam} SerialInput:{inputserial}")
@@ -98,6 +108,7 @@ class AppWindow(Gtk.ApplicationWindow):
             s= f'v4l2src do-timestamp=true device={self._webcam} name=pipestart \
 ! decodebin3 name=decodesrc ! videoconvert ! videoscale ! video/x-raw,width={newvidsize[0]},height={newvidsize[1]} ! gtksink name=sinkgtkobj'
             self._pipeline = Gst.parse_launch(s)
+            self._srcobj = self._pipeline.get_by_name("pipestart")
             self._sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
             self._vidwidget = self._sinkgtkobj.props.widget
             self._vidwidget.connect('size-allocate', self._on_size_allocate)
@@ -105,7 +116,12 @@ class AppWindow(Gtk.ApplicationWindow):
             self._pipeline.set_state(Gst.State.PLAYING)
             self._vidwidget.show_all()
             self._vidsize = newvidsize
+
         elif self._vidsize != newvidsize:
+            caps = self._sinkgtkobj.pads[0].get_current_caps()
+            for n in range(caps.get_size()):
+                s = caps.get_structure(n)
+                print("s",s)
             self._vidsize = newvidsize
 
         if self._inputserial != inputserial:
