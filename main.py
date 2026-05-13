@@ -37,7 +37,10 @@ class KVMApp:
         self._viddevs_dropdown.set_model(self._device_liststore)
 
         self._box = builder.get_object("box")
-
+        self._box.connect('key-release-event', self._on_key_release_event)
+        self._box.connect('motion-notify-event', self._on_motion_notify_event)
+        self._box.connect('button-press-event', self._on_button_press_event)
+ 
         self._webcam = None
         self._inputserial = None
         self._pipeline = None
@@ -48,12 +51,12 @@ class KVMApp:
         self._vidsize = None
         self._camsize = None
         self._ch9329 = None
+        self._mousepos = [0,0]
 
         self._serials_dropdown.connect("changed", self._on_select_serial)
         self._viddevs_dropdown.connect("changed",  self._on_select_viddev)
 
         self._box.connect('size-allocate', self._on_size_allocate)
-
         self._main_window.resizable = True
         self._refresh_devices()
         self._main_window.show_all()
@@ -83,9 +86,6 @@ class KVMApp:
         self._resetup()
 
     def _on_key_release_event(self, appwin, event):
-        if not self._ch9329:
-            return
-
         has_ctrl = event.state & Gdk.ModifierType.CONTROL_MASK
         has_shift = event.state & Gdk.ModifierType.SHIFT_MASK
         has_alt = event.state & Gdk.ModifierType.MOD1_MASK
@@ -97,23 +97,42 @@ class KVMApp:
         mod |= 4 if has_alt else 0
         mod |= 8 if has_super else 0
 
+        keycodes=event.hardware_keycode
+
+        logger.debug(f"Keyboards : keycodes:{keycodes} mod:{mod}")
+
+        if not self._ch9329:
+            return
+
         self._ch9329.send_keyboard(modifier=mod,
-                                   keycodes=[event.hardware_keycode])
+                                   keycodes=[keycodes])
 
     def _on_button_press_event(self, appwin, event):
         if event.type == Gdk.EventType.BUTTON_RELEASE:
             self._mouse_buttons ^= event.button
         else:
             self._mouse_buttons |= event.button
-
-    def _on_motion_notify_event(self, appwin, event):
+        logger.debug(f"Mouse buttons : {self._mouse_buttons}")
         if not self._ch9329:
             return
+
+        self._ch9329.send_mouse_abs(x=self._mousepos[0],
+                                    y=self._mousepos[1],
+                                    buttons = self._mouse_buttons)
+
+
+
+    def _on_motion_notify_event(self, appwin, event):
 
         x = int((event.x / self._vidsize[0]) * self._camsize[0])
         y = int((event.y / self._vidsize[1]) * self._camsize[1])
 
-        logger.info(f"Mouse {x} {y} : {self._mouse_buttons}")
+        logger.debug(f"Mouse {x} {y} : {self._mouse_buttons}")
+
+        self._mousepos[0]=x
+        self._mousepos[1]=y
+        if not self._ch9329:
+            return
 
         self._ch9329.send_mouse_abs(x=x,
                                     y=y,
@@ -136,7 +155,8 @@ class KVMApp:
                         logger.info(f"Screen map {(w,h)} -> {vidsize}")
 
     def _resetup(self):
-        self._setup(self._vidsize, self._webcam, self._inputserial)
+        cursize = (self._box.get_allocated_width(), self._box.get_allocated_height())
+        self._setup(cursize, self._webcam, self._inputserial)
 
     def _setup(self, newvidsize, webcam, inputserial):
         logger.info(f"Size:{newvidsize} Webcam:{webcam} SerialInput:{inputserial}")
@@ -160,13 +180,11 @@ class KVMApp:
                 self._srcobj = self._pipeline.get_by_name("pipestart")
                 self._sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
                 self._vidwidget = self._sinkgtkobj.props.widget
-                self._box.pack_start(self._vidwidget, True, True, 0)
-                self._vidwidget.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
-                self._vidwidget.connect('key-release-event', self._on_key_release_event)
-                self._vidwidget.connect('motion-notify-event', self._on_motion_notify_event)
-                self._vidwidget.connect('button-press-event', self._on_button_press_event)
+                self._box.add(self._vidwidget)
+                self._box.set_above_child(True)
                 self._pipeline.set_state(Gst.State.PLAYING)
                 self._vidwidget.show_all()
+                logger.debug("Video capture setup.")
             self._vidsize = newvidsize
 
         elif self._vidsize != newvidsize and self._sinkgtkobj:
@@ -178,11 +196,12 @@ class KVMApp:
                     s.set_value("height", newvidsize[1]);
                 self._vidsize = newvidsize
 
-        if self._inputserial != inputserial:
+        if self._inputserial != inputserial or (not self._ch9329 and inputserial):
             self._inputserial = inputserial
             self._ch9329 = None # Make sure serial is released if previous open.
             transport = SerialTransport(port=self._inputserial, baudrate=115200)
             self._ch9329 = CH9329(transport)
+            logger.debug("Serial input setup.")
 
 
 
