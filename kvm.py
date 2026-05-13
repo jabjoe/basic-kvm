@@ -217,6 +217,6 @@ def on_activate(app):
     win = KVMApp(app)
 
 
-app = Gtk.Application(application_id="com.zetcode.Simple")
+app = Gtk.Application()
 app.connect("activate", on_activate)
 app.run(sys.argv)
