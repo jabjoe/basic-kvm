@@ -212,9 +212,7 @@ class KVMApp:
 
             if webcam:
                 s = f"v4l2src do-timestamp=true device={self._webcam}\
- name=pipestart ! decodebin3 name=decodesrc ! videoconvert ! videoscale !\
- video/x-raw,width={newvidsize[0]},height={newvidsize[1]} !\
- gtksink name=sinkgtkobj"
+ name=pipestart ! decodebin3 name=decodesrc ! videoconvert ! gtksink name=sinkgtkobj"
                 self._pipeline = Gst.parse_launch(s)
                 self._srcobj = self._pipeline.get_by_name("pipestart")
                 self._sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
@@ -227,13 +225,7 @@ class KVMApp:
             self._vidsize = newvidsize
 
         elif self._vidsize != newvidsize and self._sinkgtkobj:
-            caps = self._sinkgtkobj.pads[0].get_current_caps()
-            if caps:
-                for n in range(caps.get_size()):
-                    s = caps.get_structure(n)
-                    s.set_value("width", newvidsize[0])
-                    s.set_value("height", newvidsize[1])
-                self._vidsize = newvidsize
+            self._vidsize = newvidsize
 
         if self._inputserial != inputserial or (
             not self._openserial and inputserial
