@@ -56,6 +56,7 @@ class KVMApp:
         self._main_window = builder.get_object("kvn_window")
         assert self._main_window
         self._main_window.set_application(app)
+        self._main_window.connect("key-press-event", self._on_key_press_event)
 
         self._serial_liststore = Gtk.ListStore(str, object)
         self._device_liststore = Gtk.ListStore(str, object)
@@ -67,7 +68,6 @@ class KVMApp:
         self._viddevs_dropdown.set_model(self._device_liststore)
 
         self._box = builder.get_object("box")
-        self._box.connect("key-release-event", self._on_key_release_event)
         self._box.connect("motion-notify-event", self._on_motion_notify_event)
         self._box.connect("button-press-event", self._on_button_press_event)
 
@@ -115,7 +115,7 @@ class KVMApp:
         self._webcam = viddev
         self._resetup()
 
-    def _on_key_release_event(self, appwin, event):
+    def _on_key_press_event(self, appwin, event):
         has_ctrl = event.state & Gdk.ModifierType.CONTROL_MASK
         has_shift = event.state & Gdk.ModifierType.SHIFT_MASK
         has_alt = event.state & Gdk.ModifierType.MOD1_MASK
