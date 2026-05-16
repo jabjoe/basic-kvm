@@ -68,6 +68,8 @@ class KVMApp:
         self._viddevs_dropdown.set_model(self._device_liststore)
 
         self._box = builder.get_object("box")
+        self._box.connect("enter-notify-event", self._on_enter_notify_event)
+        self._box.connect("leave-notify-event", self._on_leave_notify_event)
         self._box.connect("motion-notify-event", self._on_motion_notify_event)
         self._box.connect("button-press-event", self._on_button_press_event)
 
@@ -149,6 +151,12 @@ class KVMApp:
             y=self._mousepos[1],
             buttons=self._mouse_buttons,
         )
+
+    def _on_enter_notify_event(self, appwin, event):
+        self._box.grab_add()
+
+    def _on_leave_notify_event(self, appwin, event):
+        self._box.grab_remove()
 
     def _on_motion_notify_event(self, appwin, event):
 
