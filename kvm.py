@@ -152,7 +152,7 @@ class KVMApp:
 
     def _on_motion_notify_event(self, appwin, event):
 
-        if not self._vidsize:
+        if not self._vidsize or not self._camsize:
             return
 
         x = int((event.x / self._vidsize[0]) * self._camsize[0])
