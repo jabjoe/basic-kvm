@@ -223,7 +223,7 @@ class KVMApp:
                 self._box.set_above_child(True)
                 self._pipeline.set_state(Gst.State.PLAYING)
                 self._vidwidget.show_all()
-                logger.debug("Video capture setup.")
+                logger.debug(f"Video capture setup using {webcam}")
             self._vidsize = newvidsize
 
         elif self._vidsize != newvidsize and self._sinkgtkobj:
