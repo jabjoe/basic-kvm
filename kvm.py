@@ -107,13 +107,11 @@ class KVMApp:
 
     def _on_select_serial(self, combobox):
         serialobj = self._serial_liststore[combobox.get_active()][1]
-        self._inputserial = serialobj.device
-        self._resetup()
+        self._resetup(inputserial=serialobj.device)
 
     def _on_select_viddev(self, combobox):
         viddev = self._device_liststore[combobox.get_active()][0]
-        self._webcam = viddev
-        self._resetup()
+        self._resetup(viddev=viddev)
 
     def _on_key_press_event(self, appwin, event):
         has_ctrl = event.state & Gdk.ModifierType.CONTROL_MASK
@@ -186,20 +184,21 @@ class KVMApp:
                         self._camsize = (w, h)
                         logger.debug(f"Screen map {(w,h)} -> {vidsize}")
 
-    def _resetup(self):
+    def _resetup(self, viddev=None, inputserial=None):
         cursize = (
             self._box.get_allocated_width(),
             self._box.get_allocated_height(),
         )
-        self._setup(cursize, self._webcam, self._inputserial)
+        viddev=viddev if viddev else self._webcam
+        inputserial=inputserial if inputserial else self._inputserial
+        self._setup(cursize, viddev, inputserial)
 
     def _setup(self, newvidsize, webcam, inputserial):
-        logger.debug(f"Size:{newvidsize} Webcam:{webcam} Input:{inputserial}")
+        logger.debug(f"Setup: Size:{newvidsize} Webcam:{webcam} Input:{inputserial}")
 
         if newvidsize and (
             (self._webcam != webcam) or (webcam and not self._vidwidget)
         ):
-            self._webcam = webcam
             if self._vidwidget:
                 self._box.remove(self._vidwidget)
                 self._vidwidget = None
@@ -223,6 +222,7 @@ class KVMApp:
                 self._vidwidget.show_all()
                 logger.debug(f"Video capture setup using {webcam}")
             self._vidsize = newvidsize
+            self._webcam = webcam
 
         elif self._vidsize != newvidsize and self._sinkgtkobj:
             self._vidsize = newvidsize
