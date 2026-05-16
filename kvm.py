@@ -9,7 +9,8 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gst", "1.0")
 from gi.repository import Gtk, Gdk, Gst
 
-logging.basicConfig(stream=sys.stdout, level=logging.INFO)
+
+logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +184,7 @@ class KVMApp:
                         w = w[1]
                         h = h[1]
                         self._camsize = (w, h)
-                        logger.info(f"Screen map {(w,h)} -> {vidsize}")
+                        logger.debug(f"Screen map {(w,h)} -> {vidsize}")
 
     def _resetup(self):
         cursize = (
@@ -193,7 +194,7 @@ class KVMApp:
         self._setup(cursize, self._webcam, self._inputserial)
 
     def _setup(self, newvidsize, webcam, inputserial):
-        logger.info(f"Size:{newvidsize} Webcam:{webcam} Input:{inputserial}")
+        logger.debug(f"Size:{newvidsize} Webcam:{webcam} Input:{inputserial}")
 
         if newvidsize and (
             (self._webcam != webcam) or (webcam and not self._vidwidget)
