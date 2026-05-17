@@ -166,7 +166,10 @@ class KVMApp:
 
     def _on_motion_notify_event(self, appwin, event):
 
-        if not self._vidsize or not self._camsize:
+        if not self._vidsize:
+            return
+
+        if not self._camsize and not self._update_camsize():
             return
 
         x = int((event.x / self._vidsize[0]) * self._camsize[0])
@@ -182,9 +185,7 @@ class KVMApp:
 
         self._kvm.send_mouse_abs(x=x, y=y, buttons=self._mouse_buttons)
 
-    def _on_size_allocate(self, wdgt, allocation):
-        vidsize = (allocation.width, allocation.height)
-        self._setup(vidsize, self._webcam, self._inputserial)
+    def _update_camsize(self):
         if self._srcobj:
             caps = self._srcobj.pads[0].get_current_caps()
             if caps:
@@ -197,6 +198,11 @@ class KVMApp:
                         h = h[1]
                         self._camsize = (w, h)
                         logger.debug(f"Screen map {(w,h)} -> {vidsize}")
+                        return True
+
+    def _on_size_allocate(self, wdgt, allocation):
+        vidsize = (allocation.width, allocation.height)
+        self._setup(vidsize, self._webcam, self._inputserial)
 
     def _resetup(self, viddev=None, inputserial=None):
         cursize = (
@@ -224,8 +230,9 @@ class KVMApp:
                 self._srcobj = None
 
             if webcam:
-                s = f"v4l2src do-timestamp=true device={self._webcam}\
+                s = f"v4l2src do-timestamp=true device={webcam}\
  name=pipestart ! decodebin3 name=decodesrc ! videoconvert ! gtksink name=sinkgtkobj"
+                logger.debug(f"Gstreamer : {s}")
                 self._pipeline = Gst.parse_launch(s)
                 self._srcobj = self._pipeline.get_by_name("pipestart")
                 self._sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
