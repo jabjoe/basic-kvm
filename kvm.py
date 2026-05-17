@@ -3,6 +3,7 @@ import logging
 import sys
 import glob
 import gi
+import os
 import serial.tools.list_ports
 
 gi.require_version("Gtk", "3.0")
@@ -104,15 +105,20 @@ class KVMApp:
                 t += f" ({serialobj.product})"
             self._serial_liststore.append((t, serialobj))
 
-        for vid in glob.glob("/dev/video*"):
-            self._device_liststore.append((vid, None))
+        done=set()
+        for vid in glob.glob("/sys/class/video4linux/*"):
+            name = open(f"{vid}/name").readline().rstrip()
+            if name not in done:
+                done.add(name)
+                vid = f"/dev/{os.path.basename(vid)}"
+                self._device_liststore.append((name, vid))
 
     def _on_select_serial(self, combobox):
         serialobj = self._serial_liststore[combobox.get_active()][1]
         self._resetup(inputserial=serialobj.device)
 
     def _on_select_viddev(self, combobox):
-        viddev = self._device_liststore[combobox.get_active()][0]
+        viddev = self._device_liststore[combobox.get_active()][1]
         self._resetup(viddev=viddev)
 
     def _on_key_press_event(self, appwin, event):
