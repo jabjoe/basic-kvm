@@ -85,17 +85,11 @@ class RP2040KVM:
             return
         return keycode
 
-    def relese_keyboard(self, modifier, keycode):
-        keycode = self.translate_keycode(keycode)
-        if not keycode:
-            return
+    def release_keyboard(self, modifier, keycode):
         self._pressed.pop(keycode, None)
         self.update_keyboard(modifier)
 
     def press_keyboard(self, modifier, keycode):
-        keycode = self.translate_keycode(keycode)
-        if not keycode:
-            return
         self._pressed[keycode] = time.monotonic()
         if len(self._pressed) > 6:
             inv = dict([(v, k) for k, v in self._pressed.items()])
@@ -207,6 +201,10 @@ class KVMApp:
         if not self._kvm:
             return
 
+        keycode = self._kvm.translate_keycode(keycode)
+        if not keycode:
+            return
+
         self._kvm.press_keyboard(mod, keycode)
 
     def _on_key_release_event(self, appwin, event):
@@ -228,7 +226,11 @@ class KVMApp:
         if not self._kvm:
             return
 
-        self._kvm.relase_keyboard(mod, keycode)
+        keycode = self._kvm.translate_keycode(keycode)
+        if not keycode:
+            return
+
+        self._kvm.release_keyboard(mod, keycode)
 
     def _on_button_press_event(self, appwin, event):
         if event.type == Gdk.EventType.BUTTON_RELEASE:
