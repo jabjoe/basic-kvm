@@ -19,10 +19,10 @@ Gst.init(sys.argv)
 
 linux2hid = [  0,  41,  30,  31,  32,  33,  34,  35,
  36,  37,  38,  39,  45,  46,  42,  43,  20,  26,
- 08,  21,  23,  28,  24,  12,  18,  19,  47,  48,
- 40, 224,  04,  22,  07,  09,  10,  11,  13,  14,
- 15,  51,  52,  53, 225,  50,  29,  27,  06,  25,
- 05,  17,  16,  54,  55,  56, 229,  85, 226,  44,
+  8,  21,  23,  28,  24,  12,  18,  19,  47,  48,
+ 40, 224,   4,  22,   7,   9,  10,  11,  13,  14,
+ 15,  51,  52,  53, 225,  50,  29,  27,   6,  25,
+  5,  17,  16,  54,  55,  56, 229,  85, 226,  44,
  57,  58,  59,  60,  61,  62,  63,  64,  65,  66,
  67,  83,  71,  95,  96,  97,  86,  92,  93,  94,
  87,  89,  90,  91,  98,  99,   0, 148, 100,  68,
@@ -48,6 +48,7 @@ linux2hid = [  0,  41,  30,  31,  32,  33,  34,  35,
 class RP2040KVM:
     def __init__(self, tty):
         self._con = serial.Serial(tty, 115200, timeout=0.1)
+        self._pressed = {}
 
     def sendline(self, line):
         logger.debug(f"KVM << {line}")
@@ -73,16 +74,43 @@ class RP2040KVM:
             return True
         logger.error(f'Command "{cmd}" failed with : {l}')
 
-    def send_mouse_abs(self, x, y, buttons):
+    def update_mouse_abs(self, x, y, buttons):
         self.linecmd(f"m %u %u %u 0 0" % (buttons, x, y))
 
-    def send_keyboard(self, modifier, keycodes):
+    def translate_keycode(self, keycode):
+        if keycode > 255 or keycode < 0:
+            return
+        keycode=linux2hid[keycode]
+        if not keycode:
+            return
+        return keycode
+
+    def relese_keyboard(self, modifier, keycode):
+        keycode = self.translate_keycode(keycode)
+        if not keycode:
+            return
+        self._pressed.pop(keycode, None)
+        self.update_keyboard(modifier)
+
+    def press_keyboard(self, modifier, keycode):
+        keycode = self.translate_keycode(keycode)
+        if not keycode:
+            return
+        self._pressed[keycode] = time.monotonic()
+        if len(self._pressed) > 6:
+            inv = dict([(v, k) for k, v in self._pressed.items()])
+            t = list(inv.values())
+            t.sort(reverse=True)
+            t = t[:6]
+            self._pressed = dict([(inv[v], v) for v in t])
+        self.update_keyboard(modifier)
+
+    def update_keyboard(self, modifier):
+        keycodes = list(self._pressed.keys())
         if len(keycodes) < 6:
             keycodes += [0] * (6 - len(keycodes))
         cmd = "k %u" % modifier
-        for kc in keycodes:
-            kc = kc if kc < 255 and kc >= 0 else 0
-            cmd += " %u" % linux2hid[kc]
+        cmd += " ".join(keycodes)
         self.linecmd(cmd)
 
 
@@ -96,6 +124,7 @@ class KVMApp:
         assert self._main_window
         self._main_window.set_application(app)
         self._main_window.connect("key-press-event", self._on_key_press_event)
+        self._main_window.connect("key-release-event", self._on_key_release_event)
 
         self._serial_liststore = Gtk.ListStore(str, object)
         self._device_liststore = Gtk.ListStore(str, object)
@@ -171,14 +200,35 @@ class KVMApp:
         mod |= 4 if has_alt else 0
         mod |= 8 if has_super else 0
 
-        keycodes = event.hardware_keycode
+        keycode = event.hardware_keycode
 
-        logger.debug(f"Keyboards : keycodes:{keycodes} mod:{mod}")
+        logger.debug(f"Keyboards Down : keycode:{keycode} mod:{mod}")
 
         if not self._kvm:
             return
 
-        self._kvm.send_keyboard(modifier=mod, keycodes=[keycodes])
+        self._kvm.press_keyboard(mod, keycode)
+
+    def _on_key_release_event(self, appwin, event):
+        has_ctrl = event.state & Gdk.ModifierType.CONTROL_MASK
+        has_shift = event.state & Gdk.ModifierType.SHIFT_MASK
+        has_alt = event.state & Gdk.ModifierType.MOD1_MASK
+        has_super = event.state & Gdk.ModifierType.SUPER_MASK
+
+        mod = 0
+        mod |= 1 if has_ctrl else 0
+        mod |= 2 if has_shift else 0
+        mod |= 4 if has_alt else 0
+        mod |= 8 if has_super else 0
+
+        keycode = event.hardware_keycode
+
+        logger.debug(f"Keyboard Up : keycode:{keycode} mod:{mod}")
+
+        if not self._kvm:
+            return
+
+        self._kvm.relase_keyboard(mod, keycode)
 
     def _on_button_press_event(self, appwin, event):
         if event.type == Gdk.EventType.BUTTON_RELEASE:
