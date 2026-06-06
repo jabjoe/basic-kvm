@@ -17,34 +17,72 @@ logger = logging.getLogger(__name__)
 
 Gst.init(sys.argv)
 
+linux2hid = ['000', '041', '030', '031', '032', '033', '034', '035',
+'036', '037', '038', '039', '045', '046', '042', '043', '020', '026',
+'008', '021', '023', '028', '024', '012', '018', '019', '047', '048',
+'040', '224', '004', '022', '007', '009', '010', '011', '013', '014',
+'015', '051', '052', '053', '225', '050', '029', '027', '006', '025',
+'005', '017', '016', '054', '055', '056', '229', '085', '226', '044',
+'057', '058', '059', '060', '061', '062', '063', '064', '065', '066',
+'067', '083', '071', '095', '096', '097', '086', '092', '093', '094',
+'087', '089', '090', '091', '098', '099', '000', '148', '100', '068',
+'069', '135', '146', '147', '138', '136', '139', '140', '088', '228',
+'084', '070', '230', '000', '074', '082', '075', '080', '079', '077',
+'081', '078', '073', '216', '000', '239', '238', '237', '102', '103',
+'000', '072', '000', '133', '144', '145', '137', '227', '231', '101',
+'243', '121', '118', '122', '119', '124', '116', '125', '244', '123',
+'117', '000', '251', '000', '248', '000', '000', '000', '000', '000',
+'000', '000', '240', '000', '249', '000', '000', '000', '000', '000',
+'241', '242', '000', '236', '000', '235', '232', '234', '233', '000',
+'000', '000', '000', '000', '000', '250', '000', '000', '247', '245',
+'246', '182', '183', '000', '000', '104', '105', '106', '107', '108',
+'109', '110', '111', '112', '113', '114', '115', '000', '000', '000',
+'000', '000', '000', '000', '000', '000', '000', '000', '000', '000',
+'000', '000', '000', '000', '000', '000', '000', '000', '000', '000',
+'000', '000', '000', '000', '000', '000', '000', '000', '000', '000',
+'000', '000', '000', '000', '000', '000', '000', '000', '000', '000',
+'000', '000', '000', '000', '000', '000', '000', '000', '000', '000',
+'000', '000', '000', '000', '000', '000', '000', '000']
+
 
 class RP2040KVM:
     def __init__(self, tty):
         self._con = serial.Serial(tty, 115200, timeout=0.1)
 
+    def sendline(self, line):
+        logger.debug(f"KVM << {line}")
+        self._con.write(line.encode() + b"\r\n")
+
+    def readline(self):
+        line = self._con.readline().rstrip().decode()
+        logger.debug(f"KVM >> {line}")
+        return line
+
     def get_version(self):
-        self._con.write(b"v\r\n")
-        l1 = self._con.readline()
-        l2 = self._con.readline()
-        if l2 == b'OK\r\n' and l1.startswith(b"version:"):
+        self.sendline("v")
+        l1 = self.readline()
+        l2 = self.readline()
+        if l2 == 'OK' and l1.startswith("version:"):
             return int(l1[8:])
-        logger.error(f'Command "v" failed, l1:"{l1.decode()}" l2:"{l2.decode()}"')
+        logger.error(f'Command "v" failed, l1:"{l1}" l2:"{l2}"')
 
     def linecmd(self, cmd):
-        self._con.write((cmd + "\r\n").encode())
-        l = self._con.readline()
-        if l == b'OK\r\n':
+        self.sendline(cmd)
+        l = self.readline()
+        if l == 'OK':
             return True
-        logger.error(f'Command "{cmd}" failed with : {l.decode()}')
+        logger.error(f'Command "{cmd}" failed with : {l}')
 
     def send_mouse_abs(self, x, y, buttons):
-        self.linecmd(f"m %u %u %u" % (buttons, x, y))
+        self.linecmd(f"m %u %u %u 0 0" % (buttons, x, y))
 
     def send_keyboard(self, modifier, keycodes):
         if len(keycodes) < 6:
             keycodes += [0] * (6 - len(keycodes))
         cmd = "k %u" % modifier
-        cmd += " ".join(["%u" % kc for kc in keycodes])
+        for kc in keycodes:
+            kc = kc if kc < 255 and kc >= 0 else 0
+            cmd += " %s" % linux2hid[kc]
         self.linecmd(cmd)
 
 
@@ -249,12 +287,11 @@ class KVMApp:
             self._vidsize = newvidsize
 
         if self._inputserial != inputserial or (
-            not self._openserial and inputserial
-        ):
+            not self._kvm and inputserial):
             self._inputserial = inputserial
             self._kvm = None  # Make sure any serial is released.
             self._kvm = RP2040KVM(inputserial)
-            if self._kvm.get_version() == 1:
+            if self._kvm.get_version() == 0:
                 logger.debug("Serial input setup.")
             else:
                 self._kvm = None
