@@ -106,10 +106,10 @@ class RP2040KVM:
         self.update_keyboard(modifier)
 
     def update_keyboard(self, modifier):
-        keycodes = list(self._pressed.keys())
+        keycodes = [str(k) for k in self._pressed.keys()]
         if len(keycodes) < 6:
-            keycodes += [0] * (6 - len(keycodes))
-        cmd = "k %u" % modifier
+            keycodes += ['0'] * (6 - len(keycodes))
+        cmd = "k %u " % modifier
         cmd += " ".join(keycodes)
         self.linecmd(cmd)
 
