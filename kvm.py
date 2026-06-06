@@ -24,8 +24,8 @@ class RP2040KVM:
         self._con.write(b"v\r\n")
         l1 = self._con.readline()
         l2 = self._con.readline()
-        if l2 == b'OK\r\n':
-            return int(l1)
+        if l2 == b'OK\r\n' and l1.startswith(b"version:"):
+            return int(l1[8:])
         logger.error(f'Command "v" failed, l1:"{l1.decode()}" l2:"{l2.decode()}"')
 
     def linecmd(self, cmd):
