@@ -6,6 +6,8 @@ import gi
 import os
 import serial.tools.list_ports
 
+from collections import namedtuple
+
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gst", "1.0")
 from gi.repository import Gtk, Gdk, Gst
@@ -43,6 +45,10 @@ linux2hid = [  0,  41,  30,  31,  32,  33,  34,  35,
   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
   0,   0,   0,   0,   0,   0,   0,   0]
+
+
+Modifier = namedtuple('Modifier', ['has_ctrl', 'has_shift',
+                                   'has_alt', 'has_super'])
 
 
 class RP2040KVM:
@@ -100,10 +106,15 @@ class RP2040KVM:
         self.update_keyboard(modifier)
 
     def update_keyboard(self, modifier):
+        mod = 0
+        mod |= 1 if modifier.has_ctrl else 0
+        mod |= 2 if modifier.has_shift else 0
+        mod |= 4 if modifier.has_alt else 0
+        mod |= 8 if modifier.has_super else 0
         keycodes = [str(k) for k in self._pressed.keys()]
         if len(keycodes) < 6:
             keycodes += ['0'] * (6 - len(keycodes))
-        cmd = "k %u " % modifier
+        cmd = "k %u " % mod
         cmd += " ".join(keycodes)
         self.linecmd(cmd)
 
@@ -182,18 +193,15 @@ class KVMApp:
         viddev = self._device_liststore[combobox.get_active()][1]
         self._resetup(viddev=viddev)
 
+    def _get_as_modifier(self, event):
+        return Modifier(
+            has_ctrl = event.state & Gdk.ModifierType.CONTROL_MASK,
+            has_shift = event.state & Gdk.ModifierType.SHIFT_MASK,
+            has_alt = event.state & Gdk.ModifierType.MOD1_MASK,
+            has_super = event.state & Gdk.ModifierType.SUPER_MASK)
+
     def _on_key_press_event(self, appwin, event):
-        has_ctrl = event.state & Gdk.ModifierType.CONTROL_MASK
-        has_shift = event.state & Gdk.ModifierType.SHIFT_MASK
-        has_alt = event.state & Gdk.ModifierType.MOD1_MASK
-        has_super = event.state & Gdk.ModifierType.SUPER_MASK
-
-        mod = 0
-        mod |= 1 if has_ctrl else 0
-        mod |= 2 if has_shift else 0
-        mod |= 4 if has_alt else 0
-        mod |= 8 if has_super else 0
-
+        mod = self._get_as_modifier(event)
         keycode = event.hardware_keycode
 
         logger.debug(f"Keyboards Down : keycode:{keycode} mod:{mod}")
@@ -208,17 +216,7 @@ class KVMApp:
         self._kvm.press_keyboard(mod, keycode)
 
     def _on_key_release_event(self, appwin, event):
-        has_ctrl = event.state & Gdk.ModifierType.CONTROL_MASK
-        has_shift = event.state & Gdk.ModifierType.SHIFT_MASK
-        has_alt = event.state & Gdk.ModifierType.MOD1_MASK
-        has_super = event.state & Gdk.ModifierType.SUPER_MASK
-
-        mod = 0
-        mod |= 1 if has_ctrl else 0
-        mod |= 2 if has_shift else 0
-        mod |= 4 if has_alt else 0
-        mod |= 8 if has_super else 0
-
+        mod = self._get_as_modifier(event)
         keycode = event.hardware_keycode
 
         logger.debug(f"Keyboard Up : keycode:{keycode} mod:{mod}")
