@@ -9,13 +9,41 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gst", "1.0")
 from gi.repository import Gtk, Gdk, Gst
 
-from pych9329 import CH9329, SerialTransport
-
 logging.basicConfig(stream=sys.stdout, level=logging.INFO)
 
 logger = logging.getLogger(__name__)
 
 Gst.init(sys.argv)
+
+
+class RP2040KVM:
+    def __init__(self, tty):
+        self._con = serial.Serial(tty, 115200, timeout=0.1)
+
+    def get_version(self):
+        self._con.write(b"v\r\n")
+        l1 = self._con.readline()
+        l2 = self._con.readline()
+        if l2 == b'OK\r\n':
+            return int(l1)
+        logger.error(f'Command "v" failed, l1:"{l1.decode()}" l2:"{l2.decode()}"')
+
+    def linecmd(self, cmd):
+        self._con.write((cmd + "\r\n").encode())
+        l = self._con.readline()
+        if l == b'OK\r\n':
+            return True
+        logger.error(f'Command "{cmd}" failed with : {l.decode()}')
+
+    def send_mouse_abs(self, x, y, buttons):
+        self.linecmd(f"m %u %u %u" % (buttons, x, y))
+
+    def send_keyboard(self, modifier, keycodes):
+        if len(keycodes) < 6:
+            keycodes += [0] * (6 - len(keycodes))
+        cmd = "k %u" % modifier
+        cmd += " ".join(["%u" % kc for kc in keycodes])
+        self.linecmd(cmd)
 
 
 class KVMApp:
@@ -51,7 +79,7 @@ class KVMApp:
         self._srcobj = None
         self._vidsize = None
         self._camsize = None
-        self._ch9329 = None
+        self._kvm = None
         self._mousepos = [0, 0]
 
         self._serials_dropdown.connect("changed", self._on_select_serial)
@@ -102,10 +130,10 @@ class KVMApp:
 
         logger.debug(f"Keyboards : keycodes:{keycodes} mod:{mod}")
 
-        if not self._ch9329:
+        if not self._kvm:
             return
 
-        self._ch9329.send_keyboard(modifier=mod, keycodes=[keycodes])
+        self._kvm.send_keyboard(modifier=mod, keycodes=[keycodes])
 
     def _on_button_press_event(self, appwin, event):
         if event.type == Gdk.EventType.BUTTON_RELEASE:
@@ -113,10 +141,11 @@ class KVMApp:
         else:
             self._mouse_buttons |= event.button
         logger.debug(f"Mouse buttons : {self._mouse_buttons}")
-        if not self._ch9329:
+
+        if not self._kvm:
             return
 
-        self._ch9329.send_mouse_abs(
+        self._kvm.send_mouse_abs(
             x=self._mousepos[0],
             y=self._mousepos[1],
             buttons=self._mouse_buttons,
@@ -131,10 +160,11 @@ class KVMApp:
 
         self._mousepos[0] = x
         self._mousepos[1] = y
-        if not self._ch9329:
+
+        if not self._kvm:
             return
 
-        self._ch9329.send_mouse_abs(x=x, y=y, buttons=self._mouse_buttons)
+        self._kvm.send_mouse_abs(x=x, y=y, buttons=self._mouse_buttons)
 
     def _on_size_allocate(self, wdgt, allocation):
         vidsize = (allocation.width, allocation.height)
@@ -202,15 +232,18 @@ class KVMApp:
                 self._vidsize = newvidsize
 
         if self._inputserial != inputserial or (
-            not self._ch9329 and inputserial
+            not self._openserial and inputserial
         ):
             self._inputserial = inputserial
-            self._ch9329 = None  # Make sure any serial is released.
-            transport = SerialTransport(
-                port=self._inputserial, baudrate=115200
-            )
-            self._ch9329 = CH9329(transport)
-            logger.debug("Serial input setup.")
+            self._kvm = None  # Make sure any serial is released.
+            self._kvm = RP2040KVM(inputserial)
+            if self._kvm.get_version() == 1:
+                logger.debug("Serial input setup.")
+            else:
+                self._kvm = None
+                logger.warning("Not expected KVM serial comms.")
+
+
 
 
 def on_activate(app):
