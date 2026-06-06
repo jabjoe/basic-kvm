@@ -240,7 +240,7 @@ class KVMApp:
         if not self._kvm:
             return
 
-        self._kvm.send_mouse_abs(
+        self._kvm.update_mouse_abs(
             x=self._mousepos[0],
             y=self._mousepos[1],
             buttons=self._mouse_buttons,
@@ -273,7 +273,7 @@ class KVMApp:
         if not self._kvm:
             return
 
-        self._kvm.send_mouse_abs(x=x, y=y, buttons=self._mouse_buttons)
+        self._kvm.update_mouse_abs(x=x, y=y, buttons=self._mouse_buttons)
 
     def _update_camsize(self):
         if self._srcobj:
