@@ -145,7 +145,8 @@ class KVMApp:
         self._box.connect("enter-notify-event", self._on_enter_notify_event)
         self._box.connect("leave-notify-event", self._on_leave_notify_event)
         self._box.connect("motion-notify-event", self._on_motion_notify_event)
-        self._box.connect("button-press-event", self._on_button_press_event)
+        self._box.connect("button-press-event", self._on_button_event)
+        self._box.connect("button-release-event", self._on_button_event)
 
         self._webcam = None
         self._inputserial = None
@@ -196,11 +197,13 @@ class KVMApp:
         self._resetup(viddev=viddev)
 
     def _get_as_modifier(self, event):
-        return Modifier(
+        mod = Modifier(
             has_ctrl = event.state & Gdk.ModifierType.CONTROL_MASK,
             has_shift = event.state & Gdk.ModifierType.SHIFT_MASK,
             has_alt = event.state & Gdk.ModifierType.MOD1_MASK,
             has_super = event.state & Gdk.ModifierType.SUPER_MASK)
+        logger.debug(f"Keyboard modifier {mod}")
+        return mod
 
     def _on_key_press_event(self, appwin, event):
         mod = self._get_as_modifier(event)
@@ -232,7 +235,7 @@ class KVMApp:
 
         self._kvm.release_keyboard(mod, keycode)
 
-    def _on_button_press_event(self, appwin, event):
+    def _on_button_event(self, appwin, event):
         if event.type == Gdk.EventType.BUTTON_RELEASE:
             self._mouse_buttons ^= event.button
         else:
@@ -289,7 +292,7 @@ class KVMApp:
                         w = w[1]
                         h = h[1]
                         self._camsize = (w, h)
-                        logger.debug(f"Screen map {(w,h)} -> {vidsize}")
+                        logger.debug(f"Screen map {(w,h)}")
                         return True
 
     def _on_size_allocate(self, wdgt, allocation):
