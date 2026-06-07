@@ -178,11 +178,12 @@ class KVMApp:
             self._serial_liststore.append((t, serialobj))
 
         done=set()
-        for vid in glob.glob("/sys/class/video4linux/*"):
+        for vid in sorted(glob.glob("/sys/class/video4linux/*")):
             name = open(f"{vid}/name").readline().rstrip()
             if name not in done:
                 done.add(name)
                 vid = f"/dev/{os.path.basename(vid)}"
+                logger.debug(f"video: {name} = {vid}")
                 self._device_liststore.append((name, vid))
 
     def _on_select_serial(self, combobox):
