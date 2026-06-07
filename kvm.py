@@ -1,7 +1,8 @@
 #! /usr/bin/env python3
 import logging
-import sys
 import glob
+import time
+import sys
 import gi
 import os
 import serial.tools.list_ports
