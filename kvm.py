@@ -85,6 +85,7 @@ class RP2040KVM:
         self.linecmd(f"m %u %u %u 0 0" % (buttons, x, y))
 
     def translate_keycode(self, keycode):
+        keycode-=8 # There is an 8 offset between evdev and libinput keycodes
         if keycode > 255 or keycode < 0:
             return
         keycode=linux2hid[keycode]
