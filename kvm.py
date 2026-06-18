@@ -35,6 +35,9 @@ class KVMApp:
         self._serial_liststore = Gtk.ListStore(str, object)
         self._device_liststore = Gtk.ListStore(str, object)
 
+        self._x_scale_adj = builder.get_object("x_scale_adj")
+        self._y_scale_adj = builder.get_object("y_scale_adj")
+
         self._serials_dropdown = builder.get_object("serials_dropdown")
         self._viddevs_dropdown = builder.get_object("viddevs_dropdown")
 
@@ -187,8 +190,8 @@ class KVMApp:
         x = max(min(event.x - x_offset, valid_width), 0)
         y = max(min(event.y - y_offset, valid_height), 0)
 
-        x = int((x / valid_width) * self._camsize[0])
-        y = int((y / valid_height) * self._camsize[1])
+        x = int((x / valid_width) * self._camsize[0] * self._x_scale_adj.get_value())
+        y = int((y / valid_height) * self._camsize[1] * self._y_scale_adj.get_value())
 
         logger.debug(f"Mouse {x} {y} : {self._mouse_buttons}")
 
