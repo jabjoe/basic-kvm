@@ -167,8 +167,28 @@ class KVMApp:
         if not self._camsize and not self._update_camsize():
             return
 
-        x = int((event.x / self._vidsize[0]) * self._camsize[0])
-        y = int((event.y / self._vidsize[1]) * self._camsize[1])
+        vid_aspect = self._vidsize[0] / self._vidsize[1]
+        cam_aspect = self._camsize[0] / self._camsize[1]
+
+        valid_width = self._vidsize[0]
+        valid_height = self._vidsize[1]
+        x_offset = 0
+        y_offset = 0
+
+        if cam_aspect > vid_aspect:
+            # Borders top/bottom
+            valid_height = self._vidsize[0] * (1 / cam_aspect)
+            y_offset = (self._vidsize[1] - valid_height) / 2
+        elif cam_aspect < vid_aspect:
+            # Borders left/right
+            valid_width = self._vidsize[1] * cam_aspect
+            x_offset = (self._vidsize[0] - valid_width) / 2
+
+        x = max(min(event.x - x_offset, valid_width), 0)
+        y = max(min(event.y - y_offset, valid_height), 0)
+
+        x = int((x / valid_width) * self._camsize[0])
+        y = int((y / valid_height) * self._camsize[1])
 
         logger.debug(f"Mouse {x} {y} : {self._mouse_buttons}")
 
