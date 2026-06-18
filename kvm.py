@@ -10,7 +10,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gst", "1.0")
 from gi.repository import Gtk, Gdk, Gst
 
-from rp2040kvm import RP2040KVM
+from rp2040kvm import RP2040KVM, Modifier
 
 
 Gst.init(sys.argv)

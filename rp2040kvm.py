@@ -1,4 +1,5 @@
 from collections import namedtuple
+import sys
 import serial
 import logging
 
@@ -103,4 +104,3 @@ class RP2040KVM:
         cmd = "k %u " % mod
         cmd += " ".join(keycodes)
         self.do_cmd(cmd)
-
