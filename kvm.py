@@ -184,6 +184,8 @@ class KVMApp:
 
     def _on_refresh_click(self, btn):
         logger.debug("Refresh devices")
+        self._x_scale_adj.set_value(1)
+        self._y_scale_adj.set_value(1)
         self._disconnect_gst()
         self._wipe_current()
         self._refresh_devices()
@@ -334,6 +336,10 @@ class KVMApp:
                         w = w[1]
                         h = h[1]
                         self._camsize = (w, h)
+                        if int(self._x_scale_adj.get_value()) == 1:
+                            self._x_scale_adj.set_value(((1 << 15) - 1) / w)
+                        if int(self._y_scale_adj.get_value()) == 1:
+                            self._y_scale_adj.set_value(((1 << 15) - 1) / h)
                         logger.debug(f"Screen map {(w,h)}")
                         return True
 
