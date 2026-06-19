@@ -1,6 +1,7 @@
 #! /usr/bin/env python3
 import logging
 import glob
+import yaml
 import sys
 import gi
 import os
@@ -10,12 +11,11 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gst", "1.0")
 from gi.repository import Gtk, Gdk, Gst
 
-from rp2040kvm import RP2040KVM, Modifier
-
+import rp2040kvm
 
 Gst.init(sys.argv)
 
-logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
+logging.basicConfig(stream=sys.stdout, level=logging.WARNING)
 
 logger = logging.getLogger(__name__)
 
@@ -67,14 +67,79 @@ class KVMApp:
         self._camsize = None
         self._kvm = None
         self._mousepos = [0, 0]
+        self._loading = False
 
-        self._serials_dropdown.connect("changed", self._on_select_serial)
-        self._viddevs_dropdown.connect("changed", self._on_select_viddev)
+        self._serials_dropdown.connect("changed", lambda _ : self._connect())
+        self._viddevs_dropdown.connect("changed", lambda _ : self._connect())
+        self._x_spinner.connect("value-changed", lambda _ : self._save_config())
+        self._y_spinner.connect("value-changed", lambda _ : self._save_config())
 
         self._box.connect("size-allocate", self._on_size_allocate)
         self._main_window.resizable = True
         self._refresh_devices()
+        self._load_config()
         self._main_window.show_all()
+        self._connect()
+
+    def _load_config(self):
+        if os.path.exists("config.yaml"):
+            logger.debug("Load config")
+            self._loading = True
+            try:
+                with open("config.yaml") as f:
+                    config = yaml.safe_load(f)
+                    video = config.get("video")
+                    if video:
+                        index = self._find_index(self._device_liststore, video)
+                        if index >= 0:
+                            self._viddevs_dropdown.set_active(index)
+                    serial = config.get("serial")
+                    if serial:
+                        index = self._find_index(self._serial_liststore, serial)
+                        if index >= 0:
+                            self._serials_dropdown.set_active(index)
+                    x_scale = config.get("x_scale")
+                    if x_scale:
+                        self._x_scale_adj.set_value(x_scale)
+                    y_scale = config.get("y_scale")
+                    if y_scale:
+                        self._y_scale_adj.set_value(y_scale)
+
+                    loglevel = config.get("loglevel")
+                    if loglevel:
+                        loglevelmap = { "INFO"  : logging.INFO,
+                                        "DEBUG" : logging.DEBUG }
+                        loglevel = loglevelmap.get(loglevel,
+                                                   logging.WARNING)
+                        logger.setLevel(loglevel)
+                        rp2040kvm.logger.setLevel(loglevel)
+            except Exception as e:
+                logger.error(f"Failed to load config : {e}")
+            self._loading = False
+
+    def _find_index(self, liststore, entry):
+        index = 0
+        for row in liststore:
+            if row[1] == entry:
+                return index
+            index += 1
+        logger.debug(f"Entry {entry} not found")
+        return -1
+
+    def _save_config(self):
+        return
+        if self._loading:
+            return
+        logger.debug("Save config")
+        try:
+            with open("config.yaml", "w") as f:
+                config = { "video" : self._webcam,
+                           "serial" : self._inputserial,
+                           "x_scale" : self._x_scale_adj.get_value(),
+                           "y_scale" : self._y_scale_adj.get_value() }
+                yaml.dump(config, f)
+        except Exception as e:
+            logger.error(f"Failed to save config : {e}")
 
     def _refresh_devices(self):
         self._device_liststore.clear()
@@ -96,16 +161,17 @@ class KVMApp:
                 logger.debug(f"video: {name} = {vid}")
                 self._device_liststore.append((name, vid))
 
-    def _on_select_serial(self, combobox):
-        inputserial = self._serial_liststore[combobox.get_active()][1]
-        self._resetup(inputserial=inputserial)
-
-    def _on_select_viddev(self, combobox):
-        viddev = self._device_liststore[combobox.get_active()][1]
-        self._resetup(viddev=viddev)
+    def _connect(self):
+        if self._loading:
+            return
+        vid_index = self._viddevs_dropdown.get_active()
+        serial_index = self._serials_dropdown.get_active()
+        viddev = self._device_liststore[vid_index][1] if vid_index >= 0 else None
+        inputserial = self._serial_liststore[serial_index][1] if serial_index >= 0 else None
+        self._resetup(viddev=viddev, inputserial=inputserial)
 
     def _get_as_modifier(self, event):
-        mod = Modifier(
+        mod = rp2040kvm.Modifier(
             has_ctrl = event.state & Gdk.ModifierType.CONTROL_MASK,
             has_shift = event.state & Gdk.ModifierType.SHIFT_MASK,
             has_alt = event.state & Gdk.ModifierType.MOD1_MASK,
@@ -279,7 +345,7 @@ class KVMApp:
             not self._kvm and inputserial):
             self._inputserial = inputserial
             self._kvm = None  # Make sure any serial is released.
-            self._kvm = RP2040KVM(inputserial)
+            self._kvm = rp2040kvm.RP2040KVM(inputserial)
             if self._kvm.get_version() == 0:
                 logger.debug("Serial input setup.")
             else:
