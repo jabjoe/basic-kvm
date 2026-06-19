@@ -35,7 +35,7 @@ class KVMApp:
         )
 
         self._serial_liststore = Gtk.ListStore(str, object)
-        self._device_liststore = Gtk.ListStore(str, object)
+        self._camdev_liststore = Gtk.ListStore(str, object)
 
         self._x_spinner = builder.get_object("x_scale_spinner")
         self._y_spinner = builder.get_object("y_scale_spinner")
@@ -44,17 +44,17 @@ class KVMApp:
         self._y_scale_adj = builder.get_object("y_scale_adj")
 
         self._serials_dropdown = builder.get_object("serials_dropdown")
-        self._viddevs_dropdown = builder.get_object("viddevs_dropdown")
+        self._camdevs_dropdown = builder.get_object("camdevs_dropdown")
 
         self._controls = [
             self._serials_dropdown,
-            self._viddevs_dropdown,
+            self._camdevs_dropdown,
             self._x_spinner,
             self._y_spinner,
         ]
 
         self._serials_dropdown.set_model(self._serial_liststore)
-        self._viddevs_dropdown.set_model(self._device_liststore)
+        self._camdevs_dropdown.set_model(self._camdev_liststore)
 
         self._box = builder.get_object("box")
         self._box.connect("enter-notify-event", self._on_enter_notify_event)
@@ -66,18 +66,18 @@ class KVMApp:
         self._webcam = None
         self._inputserial = None
         self._pipeline = None
-        self._vidwidget = None
+        self._camwidget = None
         self._mouse_buttons = 0
         self._sinkgtkobj = None
         self._srcobj = None
-        self._vidsize = None
+        self._winsize = None
         self._camsize = None
         self._kvm = None
         self._mousepos = [0, 0]
         self._loading = False
 
         self._serials_dropdown.connect("changed", lambda _: self._connect())
-        self._viddevs_dropdown.connect("changed", lambda _: self._connect())
+        self._camdevs_dropdown.connect("changed", lambda _: self._connect())
         self._x_spinner.connect("value-changed", lambda _: self._save_config())
         self._y_spinner.connect("value-changed", lambda _: self._save_config())
 
@@ -95,11 +95,11 @@ class KVMApp:
             try:
                 with open("config.yaml") as f:
                     config = yaml.safe_load(f)
-                    video = config.get("video")
-                    if video:
-                        index = self._find_index(self._device_liststore, video)
+                    cam = config.get("camera")
+                    if cam:
+                        index = self._find_index(self._camdev_liststore, cam)
                         if index >= 0:
-                            self._viddevs_dropdown.set_active(index)
+                            self._camdevs_dropdown.set_active(index)
                     serial = config.get("serial")
                     if serial:
                         index = self._find_index(
@@ -144,7 +144,7 @@ class KVMApp:
         try:
             with open("config.yaml", "w") as f:
                 config = {
-                    "video": self._webcam,
+                    "camera": self._webcam,
                     "serial": self._inputserial,
                     "x_scale": self._x_scale_adj.get_value(),
                     "y_scale": self._y_scale_adj.get_value(),
@@ -154,7 +154,7 @@ class KVMApp:
             logger.error(f"Failed to save config : {e}")
 
     def _refresh_devices(self):
-        self._device_liststore.clear()
+        self._camdev_liststore.clear()
         self._serial_liststore.clear()
 
         serialobjs = serial.tools.list_ports.comports()
@@ -165,28 +165,28 @@ class KVMApp:
             self._serial_liststore.append((t, serialobj.device))
 
         done = set()
-        for vid in sorted(glob.glob("/sys/class/video4linux/*")):
-            name = open(f"{vid}/name").readline().rstrip()
+        for cam in sorted(glob.glob("/sys/class/video4linux/*")):
+            name = open(f"{cam}/name").readline().rstrip()
             if name not in done:
                 done.add(name)
-                vid = f"/dev/{os.path.basename(vid)}"
-                logger.debug(f"video: {name} = {vid}")
-                self._device_liststore.append((name, vid))
+                cam = f"/dev/{os.path.basename(cam)}"
+                logger.debug(f"video: {name} = {cam}")
+                self._camdev_liststore.append((name, cam))
 
     def _connect(self):
         if self._loading:
             return
-        vid_index = self._viddevs_dropdown.get_active()
+        cam_index = self._camdevs_dropdown.get_active()
         serial_index = self._serials_dropdown.get_active()
-        viddev = (
-            self._device_liststore[vid_index][1] if vid_index >= 0 else None
+        camdev = (
+            self._camdev_liststore[cam_index][1] if cam_index >= 0 else None
         )
         inputserial = (
             self._serial_liststore[serial_index][1]
             if serial_index >= 0
             else None
         )
-        self._resetup(viddev=viddev, inputserial=inputserial)
+        self._resetup(camdev=camdev, inputserial=inputserial)
 
     def _get_as_modifier(self, event):
         mod = rp2040kvm.Modifier(
@@ -258,28 +258,28 @@ class KVMApp:
 
     def _on_motion_notify_event(self, appwin, event):
 
-        if not self._vidsize:
+        if not self._winsize:
             return
 
         if not self._camsize and not self._update_camsize():
             return
 
-        vid_aspect = self._vidsize[0] / self._vidsize[1]
+        win_aspect = self._winsize[0] / self._winsize[1]
         cam_aspect = self._camsize[0] / self._camsize[1]
 
-        valid_width = self._vidsize[0]
-        valid_height = self._vidsize[1]
+        valid_width = self._winsize[0]
+        valid_height = self._winsize[1]
         x_offset = 0
         y_offset = 0
 
-        if cam_aspect > vid_aspect:
+        if cam_aspect > win_aspect:
             # Borders top/bottom
-            valid_height = self._vidsize[0] * (1 / cam_aspect)
-            y_offset = (self._vidsize[1] - valid_height) / 2
-        elif cam_aspect < vid_aspect:
+            valid_height = self._winsize[0] * (1 / cam_aspect)
+            y_offset = (self._winsize[1] - valid_height) / 2
+        elif cam_aspect < win_aspect:
             # Borders left/right
-            valid_width = self._vidsize[1] * cam_aspect
-            x_offset = (self._vidsize[0] - valid_width) / 2
+            valid_width = self._winsize[1] * cam_aspect
+            x_offset = (self._winsize[0] - valid_width) / 2
 
         x = max(min(event.x - x_offset, valid_width), 0)
         y = max(min(event.y - y_offset, valid_height), 0)
@@ -321,29 +321,29 @@ class KVMApp:
                         return True
 
     def _on_size_allocate(self, wdgt, allocation):
-        vidsize = (allocation.width, allocation.height)
-        self._setup(vidsize, self._webcam, self._inputserial)
+        winsize = (allocation.width, allocation.height)
+        self._setup(winsize, self._webcam, self._inputserial)
 
-    def _resetup(self, viddev=None, inputserial=None):
+    def _resetup(self, camdev=None, inputserial=None):
         cursize = (
             self._box.get_allocated_width(),
             self._box.get_allocated_height(),
         )
-        viddev = viddev if viddev else self._webcam
+        camdev = camdev if camdev else self._webcam
         inputserial = inputserial if inputserial else self._inputserial
-        self._setup(cursize, viddev, inputserial)
+        self._setup(cursize, camdev, inputserial)
 
-    def _setup(self, newvidsize, webcam, inputserial):
+    def _setup(self, newwinsize, webcam, inputserial):
         logger.debug(
-            f"Setup: Size:{newvidsize} Webcam:{webcam} Input:{inputserial}"
+            f"Setup: Size:{newwinsize} Webcam:{webcam} Input:{inputserial}"
         )
 
-        if newvidsize and (
-            (self._webcam != webcam) or (webcam and not self._vidwidget)
+        if newwinsize and (
+            (self._webcam != webcam) or (webcam and not self._camwidget)
         ):
-            if self._vidwidget:
-                self._box.remove(self._vidwidget)
-                self._vidwidget = None
+            if self._camwidget:
+                self._box.remove(self._camwidget)
+                self._camwidget = None
                 self._sinkgtkobj = None
 
             if self._pipeline:
@@ -358,17 +358,17 @@ class KVMApp:
                 self._pipeline = Gst.parse_launch(s)
                 self._srcobj = self._pipeline.get_by_name("pipestart")
                 self._sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
-                self._vidwidget = self._sinkgtkobj.props.widget
-                self._box.add(self._vidwidget)
+                self._camwidget = self._sinkgtkobj.props.widget
+                self._box.add(self._camwidget)
                 self._box.set_above_child(True)
                 self._pipeline.set_state(Gst.State.PLAYING)
-                self._vidwidget.show_all()
+                self._camwidget.show_all()
                 logger.debug(f"Video capture setup using {webcam}")
-            self._vidsize = newvidsize
+            self._winsize = newwinsize
             self._webcam = webcam
 
-        elif self._vidsize != newvidsize and self._sinkgtkobj:
-            self._vidsize = newvidsize
+        elif self._winsize != newwinsize and self._sinkgtkobj:
+            self._winsize = newwinsize
 
         if self._inputserial != inputserial or (not self._kvm and inputserial):
             self._inputserial = inputserial
