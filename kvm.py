@@ -35,11 +35,16 @@ class KVMApp:
         self._serial_liststore = Gtk.ListStore(str, object)
         self._device_liststore = Gtk.ListStore(str, object)
 
+        self._x_spinner = builder.get_object("x_scale_spinner")
+        self._y_spinner = builder.get_object("y_scale_spinner")
+
         self._x_scale_adj = builder.get_object("x_scale_adj")
         self._y_scale_adj = builder.get_object("y_scale_adj")
 
         self._serials_dropdown = builder.get_object("serials_dropdown")
         self._viddevs_dropdown = builder.get_object("viddevs_dropdown")
+
+        self._controls = [ self._serials_dropdown, self._viddevs_dropdown, self._x_spinner, self._y_spinner ]
 
         self._serials_dropdown.set_model(self._serial_liststore)
         self._viddevs_dropdown.set_model(self._device_liststore)
@@ -157,10 +162,14 @@ class KVMApp:
     def _on_enter_notify_event(self, appwin, event):
         logger.debug("In event box, grabbing focus.")
         self._box.grab_add()
+        for cnrl in self._controls:
+            cnrl.set_sensitive(False)
 
     def _on_leave_notify_event(self, appwin, event):
         logger.debug("In event box, releasing focus.")
         self._box.grab_remove()
+        for cnrl in self._controls:
+            cnrl.set_sensitive(True)
 
     def _on_motion_notify_event(self, appwin, event):
 
