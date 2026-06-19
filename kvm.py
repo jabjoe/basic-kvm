@@ -13,6 +13,8 @@ from gi.repository import Gtk, Gdk, Gst
 
 import rp2040kvm
 
+ABS_MOUSE_MAX = ((1 << 15) - 1)
+
 Gst.init(sys.argv)
 
 logging.basicConfig(stream=sys.stdout, level=logging.WARNING)
@@ -37,12 +39,7 @@ class KVMApp:
         self._serial_liststore = Gtk.ListStore(str, object)
         self._camdev_liststore = Gtk.ListStore(str, object)
 
-        self._x_spinner = builder.get_object("x_scale_spinner")
-        self._y_spinner = builder.get_object("y_scale_spinner")
         self._refresh_btn = builder.get_object("refresh_btn")
-
-        self._x_scale_adj = builder.get_object("x_scale_adj")
-        self._y_scale_adj = builder.get_object("y_scale_adj")
 
         self._serials_dropdown = builder.get_object("serials_dropdown")
         self._camdevs_dropdown = builder.get_object("camdevs_dropdown")
@@ -50,8 +47,6 @@ class KVMApp:
         self._controls = [
             self._serials_dropdown,
             self._camdevs_dropdown,
-            self._x_spinner,
-            self._y_spinner,
             self._refresh_btn,
         ]
 
@@ -70,8 +65,6 @@ class KVMApp:
 
         self._serials_dropdown.connect("changed", lambda _: self._connect())
         self._camdevs_dropdown.connect("changed", lambda _: self._connect())
-        self._x_spinner.connect("value-changed", lambda _: self._save_config())
-        self._y_spinner.connect("value-changed", lambda _: self._save_config())
 
         self._box.connect("size-allocate", self._on_size_allocate)
         self._main_window.resizable = True
@@ -99,12 +92,6 @@ class KVMApp:
                         )
                         if index >= 0:
                             self._serials_dropdown.set_active(index)
-                    x_scale = config.get("x_scale")
-                    if x_scale:
-                        self._x_scale_adj.set_value(x_scale)
-                    y_scale = config.get("y_scale")
-                    if y_scale:
-                        self._y_scale_adj.set_value(y_scale)
 
                     loglevel = config.get("loglevel")
                     if loglevel:
@@ -137,8 +124,6 @@ class KVMApp:
                 config = {
                     "camera": self._webcam,
                     "serial": self._inputserial,
-                    "x_scale": self._x_scale_adj.get_value(),
-                    "y_scale": self._y_scale_adj.get_value(),
                 }
                 yaml.dump(config, f)
         except Exception as e:
@@ -183,8 +168,6 @@ class KVMApp:
 
     def _on_refresh_click(self, btn):
         logger.info("Refresh devices")
-        self._x_scale_adj.set_value(1)
-        self._y_scale_adj.set_value(1)
         self._disconnect_gst()
         self._wipe_current()
         self._refresh_devices()
@@ -304,13 +287,11 @@ class KVMApp:
 
         x = int(
             (x / valid_width)
-            * self._camsize[0]
-            * self._x_scale_adj.get_value()
+            * ABS_MOUSE_MAX
         )
         y = int(
             (y / valid_height)
-            * self._camsize[1]
-            * self._y_scale_adj.get_value()
+            * ABS_MOUSE_MAX
         )
 
         logger.debug(f"Mouse {x} {y} : {self._mouse_buttons}")
@@ -335,10 +316,6 @@ class KVMApp:
                         w = w[1]
                         h = h[1]
                         self._camsize = (w, h)
-                        if int(self._x_scale_adj.get_value()) == 1:
-                            self._x_scale_adj.set_value(((1 << 15) - 1) / w)
-                        if int(self._y_scale_adj.get_value()) == 1:
-                            self._y_scale_adj.set_value(((1 << 15) - 1) / h)
                         logger.debug(f"Screen map {(w,h)}")
                         return True
 
