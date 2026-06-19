@@ -39,6 +39,7 @@ class KVMApp:
 
         self._x_spinner = builder.get_object("x_scale_spinner")
         self._y_spinner = builder.get_object("y_scale_spinner")
+        self._refresh_btn = builder.get_object("refresh_btn")
 
         self._x_scale_adj = builder.get_object("x_scale_adj")
         self._y_scale_adj = builder.get_object("y_scale_adj")
@@ -51,6 +52,7 @@ class KVMApp:
             self._camdevs_dropdown,
             self._x_spinner,
             self._y_spinner,
+            self._refresh_btn,
         ]
 
         self._serials_dropdown.set_model(self._serial_liststore)
@@ -62,19 +64,9 @@ class KVMApp:
         self._box.connect("motion-notify-event", self._on_motion_notify_event)
         self._box.connect("button-press-event", self._on_button_event)
         self._box.connect("button-release-event", self._on_button_event)
+        self._refresh_btn.connect("clicked", self._on_refresh_click)
 
-        self._webcam = None
-        self._inputserial = None
-        self._pipeline = None
-        self._camwidget = None
-        self._mouse_buttons = 0
-        self._sinkgtkobj = None
-        self._srcobj = None
-        self._winsize = None
-        self._camsize = None
-        self._kvm = None
-        self._mousepos = [0, 0]
-        self._loading = False
+        self._wipe_current()
 
         self._serials_dropdown.connect("changed", lambda _: self._connect())
         self._camdevs_dropdown.connect("changed", lambda _: self._connect())
@@ -154,6 +146,9 @@ class KVMApp:
             logger.error(f"Failed to save config : {e}")
 
     def _refresh_devices(self):
+        self._loading = True
+        self._camdevs_dropdown.set_active(-1)
+        self._serials_dropdown.set_active(-1)
         self._camdev_liststore.clear()
         self._serial_liststore.clear()
 
@@ -172,6 +167,28 @@ class KVMApp:
                 cam = f"/dev/{os.path.basename(cam)}"
                 logger.debug(f"video: {name} = {cam}")
                 self._camdev_liststore.append((name, cam))
+        self._loading = False
+
+    def _wipe_current(self):
+        self._webcam = None
+        self._inputserial = None
+        self._pipeline = None
+        self._camwidget = None
+        self._mouse_buttons = 0
+        self._sinkgtkobj = None
+        self._srcobj = None
+        self._winsize = None
+        self._camsize = None
+        self._kvm = None
+        self._mousepos = [0, 0]
+
+    def _on_refresh_click(self, btn):
+        logger.debug("Refresh devices")
+        self._disconnect_gst()
+        self._wipe_current()
+        self._refresh_devices()
+        self._load_config()
+        self._connect()
 
     def _connect(self):
         if self._loading:
@@ -333,6 +350,17 @@ class KVMApp:
         inputserial = inputserial if inputserial else self._inputserial
         self._setup(cursize, camdev, inputserial)
 
+    def _disconnect_gst(self):
+        if self._camwidget:
+            self._box.remove(self._camwidget)
+            self._camwidget = None
+            self._sinkgtkobj = None
+
+        if self._pipeline:
+            self._pipeline.set_state(Gst.State.NULL)
+            self._pipeline = None
+            self._srcobj = None
+
     def _setup(self, newwinsize, webcam, inputserial):
         logger.debug(
             f"Setup: Size:{newwinsize} Webcam:{webcam} Input:{inputserial}"
@@ -341,15 +369,7 @@ class KVMApp:
         if newwinsize and (
             (self._webcam != webcam) or (webcam and not self._camwidget)
         ):
-            if self._camwidget:
-                self._box.remove(self._camwidget)
-                self._camwidget = None
-                self._sinkgtkobj = None
-
-            if self._pipeline:
-                self._pipeline.set_state(Gst.State.PAUSED)
-                self._pipeline = None
-                self._srcobj = None
+            self._disconnect_gst()
 
             if webcam:
                 s = f"v4l2src do-timestamp=true device={webcam}\
