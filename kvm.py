@@ -85,7 +85,7 @@ class KVMApp:
             t = serialobj.name
             if serialobj.product:
                 t += f" ({serialobj.product})"
-            self._serial_liststore.append((t, serialobj))
+            self._serial_liststore.append((t, serialobj.device))
 
         done=set()
         for vid in sorted(glob.glob("/sys/class/video4linux/*")):
@@ -97,8 +97,8 @@ class KVMApp:
                 self._device_liststore.append((name, vid))
 
     def _on_select_serial(self, combobox):
-        serialobj = self._serial_liststore[combobox.get_active()][1]
-        self._resetup(inputserial=serialobj.device)
+        inputserial = self._serial_liststore[combobox.get_active()][1]
+        self._resetup(inputserial=inputserial)
 
     def _on_select_viddev(self, combobox):
         viddev = self._device_liststore[combobox.get_active()][1]
