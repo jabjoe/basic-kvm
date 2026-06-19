@@ -82,7 +82,7 @@ class KVMApp:
 
     def _load_config(self):
         if os.path.exists("config.yaml"):
-            logger.debug("Load config")
+            logger.info("Load config")
             self._loading = True
             try:
                 with open("config.yaml") as f:
@@ -125,14 +125,13 @@ class KVMApp:
             if row[1] == entry:
                 return index
             index += 1
-        logger.debug(f"Entry {entry} not found")
+        logger.info(f"Entry {entry} not found")
         return -1
 
     def _save_config(self):
-        return
         if self._loading:
             return
-        logger.debug("Save config")
+        logger.info("Save config")
         try:
             with open("config.yaml", "w") as f:
                 config = {
@@ -165,7 +164,7 @@ class KVMApp:
             if name not in done:
                 done.add(name)
                 cam = f"/dev/{os.path.basename(cam)}"
-                logger.debug(f"video: {name} = {cam}")
+                logger.info(f"video: {name} = {cam}")
                 self._camdev_liststore.append((name, cam))
         self._loading = False
 
@@ -183,7 +182,7 @@ class KVMApp:
         self._mousepos = [0, 0]
 
     def _on_refresh_click(self, btn):
-        logger.debug("Refresh devices")
+        logger.info("Refresh devices")
         self._x_scale_adj.set_value(1)
         self._y_scale_adj.set_value(1)
         self._disconnect_gst()
@@ -390,7 +389,7 @@ class KVMApp:
                 self._pipeline.set_state(Gst.State.PLAYING)
                 self._camsize = None
                 self._camwidget.show_all()
-                logger.debug(f"Video capture setup using {webcam}")
+                logger.info(f"Video capture setup using {webcam}")
             self._winsize = newwinsize
             self._webcam = webcam
 
@@ -402,7 +401,7 @@ class KVMApp:
             self._kvm = None  # Make sure any serial is released.
             self._kvm = rp2040kvm.RP2040KVM(inputserial)
             if self._kvm.get_version() == 0:
-                logger.debug("Serial input setup.")
+                logger.info(f"Serial input setup with {inputserial}")
             else:
                 self._kvm = None
                 logger.warning("Not expected KVM serial comms.")
