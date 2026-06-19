@@ -362,6 +362,7 @@ class KVMApp:
                 self._box.add(self._camwidget)
                 self._box.set_above_child(True)
                 self._pipeline.set_state(Gst.State.PLAYING)
+                self._camsize = None
                 self._camwidget.show_all()
                 logger.debug(f"Video capture setup using {webcam}")
             self._winsize = newwinsize
