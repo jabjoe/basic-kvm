@@ -30,7 +30,9 @@ class KVMApp:
         assert self._main_window
         self._main_window.set_application(app)
         self._main_window.connect("key-press-event", self._on_key_press_event)
-        self._main_window.connect("key-release-event", self._on_key_release_event)
+        self._main_window.connect(
+            "key-release-event", self._on_key_release_event
+        )
 
         self._serial_liststore = Gtk.ListStore(str, object)
         self._device_liststore = Gtk.ListStore(str, object)
@@ -44,7 +46,12 @@ class KVMApp:
         self._serials_dropdown = builder.get_object("serials_dropdown")
         self._viddevs_dropdown = builder.get_object("viddevs_dropdown")
 
-        self._controls = [ self._serials_dropdown, self._viddevs_dropdown, self._x_spinner, self._y_spinner ]
+        self._controls = [
+            self._serials_dropdown,
+            self._viddevs_dropdown,
+            self._x_spinner,
+            self._y_spinner,
+        ]
 
         self._serials_dropdown.set_model(self._serial_liststore)
         self._viddevs_dropdown.set_model(self._device_liststore)
@@ -69,10 +76,10 @@ class KVMApp:
         self._mousepos = [0, 0]
         self._loading = False
 
-        self._serials_dropdown.connect("changed", lambda _ : self._connect())
-        self._viddevs_dropdown.connect("changed", lambda _ : self._connect())
-        self._x_spinner.connect("value-changed", lambda _ : self._save_config())
-        self._y_spinner.connect("value-changed", lambda _ : self._save_config())
+        self._serials_dropdown.connect("changed", lambda _: self._connect())
+        self._viddevs_dropdown.connect("changed", lambda _: self._connect())
+        self._x_spinner.connect("value-changed", lambda _: self._save_config())
+        self._y_spinner.connect("value-changed", lambda _: self._save_config())
 
         self._box.connect("size-allocate", self._on_size_allocate)
         self._main_window.resizable = True
@@ -95,7 +102,9 @@ class KVMApp:
                             self._viddevs_dropdown.set_active(index)
                     serial = config.get("serial")
                     if serial:
-                        index = self._find_index(self._serial_liststore, serial)
+                        index = self._find_index(
+                            self._serial_liststore, serial
+                        )
                         if index >= 0:
                             self._serials_dropdown.set_active(index)
                     x_scale = config.get("x_scale")
@@ -107,10 +116,11 @@ class KVMApp:
 
                     loglevel = config.get("loglevel")
                     if loglevel:
-                        loglevelmap = { "INFO"  : logging.INFO,
-                                        "DEBUG" : logging.DEBUG }
-                        loglevel = loglevelmap.get(loglevel,
-                                                   logging.WARNING)
+                        loglevelmap = {
+                            "INFO": logging.INFO,
+                            "DEBUG": logging.DEBUG,
+                        }
+                        loglevel = loglevelmap.get(loglevel, logging.WARNING)
                         logger.setLevel(loglevel)
                         rp2040kvm.logger.setLevel(loglevel)
             except Exception as e:
@@ -133,10 +143,12 @@ class KVMApp:
         logger.debug("Save config")
         try:
             with open("config.yaml", "w") as f:
-                config = { "video" : self._webcam,
-                           "serial" : self._inputserial,
-                           "x_scale" : self._x_scale_adj.get_value(),
-                           "y_scale" : self._y_scale_adj.get_value() }
+                config = {
+                    "video": self._webcam,
+                    "serial": self._inputserial,
+                    "x_scale": self._x_scale_adj.get_value(),
+                    "y_scale": self._y_scale_adj.get_value(),
+                }
                 yaml.dump(config, f)
         except Exception as e:
             logger.error(f"Failed to save config : {e}")
@@ -152,7 +164,7 @@ class KVMApp:
                 t += f" ({serialobj.product})"
             self._serial_liststore.append((t, serialobj.device))
 
-        done=set()
+        done = set()
         for vid in sorted(glob.glob("/sys/class/video4linux/*")):
             name = open(f"{vid}/name").readline().rstrip()
             if name not in done:
@@ -166,16 +178,23 @@ class KVMApp:
             return
         vid_index = self._viddevs_dropdown.get_active()
         serial_index = self._serials_dropdown.get_active()
-        viddev = self._device_liststore[vid_index][1] if vid_index >= 0 else None
-        inputserial = self._serial_liststore[serial_index][1] if serial_index >= 0 else None
+        viddev = (
+            self._device_liststore[vid_index][1] if vid_index >= 0 else None
+        )
+        inputserial = (
+            self._serial_liststore[serial_index][1]
+            if serial_index >= 0
+            else None
+        )
         self._resetup(viddev=viddev, inputserial=inputserial)
 
     def _get_as_modifier(self, event):
         mod = rp2040kvm.Modifier(
-            has_ctrl = event.state & Gdk.ModifierType.CONTROL_MASK,
-            has_shift = event.state & Gdk.ModifierType.SHIFT_MASK,
-            has_alt = event.state & Gdk.ModifierType.MOD1_MASK,
-            has_super = event.state & Gdk.ModifierType.SUPER_MASK)
+            has_ctrl=event.state & Gdk.ModifierType.CONTROL_MASK,
+            has_shift=event.state & Gdk.ModifierType.SHIFT_MASK,
+            has_alt=event.state & Gdk.ModifierType.MOD1_MASK,
+            has_super=event.state & Gdk.ModifierType.SUPER_MASK,
+        )
         logger.debug(f"Keyboard modifier {mod}")
         return mod
 
@@ -265,8 +284,16 @@ class KVMApp:
         x = max(min(event.x - x_offset, valid_width), 0)
         y = max(min(event.y - y_offset, valid_height), 0)
 
-        x = int((x / valid_width) * self._camsize[0] * self._x_scale_adj.get_value())
-        y = int((y / valid_height) * self._camsize[1] * self._y_scale_adj.get_value())
+        x = int(
+            (x / valid_width)
+            * self._camsize[0]
+            * self._x_scale_adj.get_value()
+        )
+        y = int(
+            (y / valid_height)
+            * self._camsize[1]
+            * self._y_scale_adj.get_value()
+        )
 
         logger.debug(f"Mouse {x} {y} : {self._mouse_buttons}")
 
@@ -302,12 +329,14 @@ class KVMApp:
             self._box.get_allocated_width(),
             self._box.get_allocated_height(),
         )
-        viddev=viddev if viddev else self._webcam
-        inputserial=inputserial if inputserial else self._inputserial
+        viddev = viddev if viddev else self._webcam
+        inputserial = inputserial if inputserial else self._inputserial
         self._setup(cursize, viddev, inputserial)
 
     def _setup(self, newvidsize, webcam, inputserial):
-        logger.debug(f"Setup: Size:{newvidsize} Webcam:{webcam} Input:{inputserial}")
+        logger.debug(
+            f"Setup: Size:{newvidsize} Webcam:{webcam} Input:{inputserial}"
+        )
 
         if newvidsize and (
             (self._webcam != webcam) or (webcam and not self._vidwidget)
@@ -341,8 +370,7 @@ class KVMApp:
         elif self._vidsize != newvidsize and self._sinkgtkobj:
             self._vidsize = newvidsize
 
-        if self._inputserial != inputserial or (
-            not self._kvm and inputserial):
+        if self._inputserial != inputserial or (not self._kvm and inputserial):
             self._inputserial = inputserial
             self._kvm = None  # Make sure any serial is released.
             self._kvm = rp2040kvm.RP2040KVM(inputserial)
@@ -351,8 +379,6 @@ class KVMApp:
             else:
                 self._kvm = None
                 logger.warning("Not expected KVM serial comms.")
-
-
 
 
 def on_activate(app):
