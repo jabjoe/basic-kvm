@@ -157,6 +157,7 @@ class KVMApp:
         self._webcam = None
         self._inputserial = None
         self._pipeline = None
+        self._audio_pipeline = None
         self._camwidget = None
         self._mouse_buttons = 0
         self._sinkgtkobj = None
@@ -333,6 +334,10 @@ class KVMApp:
         self._setup(cursize, camdev, inputserial)
 
     def _disconnect_gst(self):
+        if self._audio_pipeline:
+            self._audio_pipeline.set_state(Gst.State.NULL)
+            self._audio_pipeline = None
+
         if self._camwidget:
             self._box.remove(self._camwidget)
             self._camwidget = None
@@ -357,6 +362,7 @@ class KVMApp:
                 s = f"v4l2src do-timestamp=true device={webcam}\
  name=pipestart ! decodebin3 name=decodesrc ! videoconvert ! gtksink name=sinkgtkobj"
                 logger.debug(f"Gstreamer : {s}")
+                self._try_audio(os.path.basename(webcam))
                 self._pipeline = Gst.parse_launch(s)
                 self._srcobj = self._pipeline.get_by_name("pipestart")
                 self._sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
@@ -383,6 +389,22 @@ class KVMApp:
                 self._kvm = None
                 logger.warning("Not expected KVM serial comms.")
 
+    def _try_audio(self, vidname):
+        # If it USB, it might have audio on another interface
+        cards = glob.glob(f"/sys/class/video4linux/{vidname}/device/../*/sound/card*")
+        for card in cards:
+            card = os.path.basename(card)
+            captureinfos = glob.glob(f"/proc/asound/{card}/*c/info")
+            for info in captureinfos:
+                with open(info) as f:
+                    cardnum = int(f.readline().split()[1])
+                    devnum = int(f.readline().split()[1])
+                    padev = f"hw:{cardnum}:{devnum}"
+                    logger.info(f"Video has audio device {padev}")
+                    s =f"pulsesrc client-name=basic-kvm device={padev} ! decodebin ! audioconvert ! audioresample ! pulsesink"
+                    self._audio_pipeline = Gst.parse_launch(s)
+                    self._audio_pipeline.set_state(Gst.State.PLAYING)
+                    return
 
 def on_activate(app):
     win = KVMApp(app)
