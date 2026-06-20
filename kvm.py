@@ -40,6 +40,7 @@ class KVMApp:
         self._camdev_liststore = Gtk.ListStore(str, object)
 
         self._refresh_btn = builder.get_object("refresh_btn")
+        self._audio_toggle = builder.get_object("audio_toggle")
 
         self._serials_dropdown = builder.get_object("serials_dropdown")
         self._camdevs_dropdown = builder.get_object("camdevs_dropdown")
@@ -48,6 +49,7 @@ class KVMApp:
             self._serials_dropdown,
             self._camdevs_dropdown,
             self._refresh_btn,
+            self._audio_toggle,
         ]
 
         self._serials_dropdown.set_model(self._serial_liststore)
@@ -59,7 +61,9 @@ class KVMApp:
         self._box.connect("motion-notify-event", self._on_motion_notify_event)
         self._box.connect("button-press-event", self._on_button_event)
         self._box.connect("button-release-event", self._on_button_event)
+        self._audio_toggle.connect("toggled", self._on_audio_toggle)
         self._refresh_btn.connect("clicked", self._on_refresh_click)
+
 
         self._wipe_current()
 
@@ -92,7 +96,7 @@ class KVMApp:
                         )
                         if index >= 0:
                             self._serials_dropdown.set_active(index)
-
+                    self._audio_toggle.set_active(config.get("hasaudio",True))
                     loglevel = config.get("loglevel")
                     if loglevel:
                         loglevelmap = {
@@ -124,6 +128,7 @@ class KVMApp:
                 config = {
                     "camera": self._webcam,
                     "serial": self._inputserial,
+                    "hasaudio" : self._audio_toggle.get_active(),
                 }
                 yaml.dump(config, f)
         except Exception as e:
@@ -157,6 +162,7 @@ class KVMApp:
         self._webcam = None
         self._inputserial = None
         self._pipeline = None
+        self._audio_pipeline = None
         self._camwidget = None
         self._mouse_buttons = 0
         self._sinkgtkobj = None
@@ -173,6 +179,18 @@ class KVMApp:
         self._refresh_devices()
         self._load_config()
         self._connect()
+
+    def _on_audio_toggle(self, btn):
+        if self._loading:
+            return
+
+        if self._audio_toggle.get_active():
+            if not self._audio_pipeline:
+                self._try_audio()
+        elif self._audio_pipeline:
+            logger.info("Audio off")
+            self._audio_pipeline.set_state(Gst.State.NULL)
+            self._audio_pipeline = None
 
     def _connect(self):
         if self._loading:
@@ -333,6 +351,10 @@ class KVMApp:
         self._setup(cursize, camdev, inputserial)
 
     def _disconnect_gst(self):
+        if self._audio_pipeline:
+            self._audio_pipeline.set_state(Gst.State.NULL)
+            self._audio_pipeline = None
+
         if self._camwidget:
             self._box.remove(self._camwidget)
             self._camwidget = None
@@ -357,6 +379,8 @@ class KVMApp:
                 s = f"v4l2src do-timestamp=true device={webcam}\
  name=pipestart ! decodebin3 name=decodesrc ! videoconvert ! gtksink name=sinkgtkobj"
                 logger.debug(f"Gstreamer : {s}")
+                self._webcam = webcam
+                self._try_audio()
                 self._pipeline = Gst.parse_launch(s)
                 self._srcobj = self._pipeline.get_by_name("pipestart")
                 self._sinkgtkobj = self._pipeline.get_by_name("sinkgtkobj")
@@ -383,6 +407,33 @@ class KVMApp:
                 self._kvm = None
                 logger.warning("Not expected KVM serial comms.")
 
+    def _try_audio(self):
+        if not self._audio_toggle.get_active():
+            return
+        vidname = os.path.basename(self._webcam)
+        try:
+            import pulsectl
+        except ImportError:
+            logger.info("Install python pulsectrl for audio.")
+            return
+        pulse = pulsectl.Pulse('basic-kvm-ctl')
+        # If it USB, it might have audio on another interface
+        cards = glob.glob(f"/sys/class/video4linux/{vidname}/device/../*/sound/card*")
+        for card in cards:
+            logger.debug(f"Found audio for {vidname}")
+            path = os.path.realpath(card).replace("/sys" ,"")
+
+            srcs = pulse.source_list()
+            for src in srcs:
+                if src.proplist['sysfs.path'] == path:
+                    logger.debug(f"Found in PulseAudio sysfs:{path}")
+                    padev = src.name
+                    logger.info(f"Video has audio device {padev}")
+                    s =f"pulsesrc client-name=basic-kvm device={padev} ! decodebin ! audioconvert ! audioresample ! pulsesink"
+                    self._audio_pipeline = Gst.parse_launch(s)
+                    self._audio_pipeline.set_state(Gst.State.PLAYING)
+                    return
+        logger.info(f"No audio found for {vidname}")
 
 def on_activate(app):
     win = KVMApp(app)

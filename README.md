@@ -22,5 +22,6 @@ The full list of Debian packages is:
 * python3-gi
 * gstreamer1.0-gtk3
 * gstreamer1.0-plugins-good
+* python3-pulsectl (optional, but means audio through video capture too)
 
 You will of course need to build and program on the Pico RP2040 firmware before you can run this.
