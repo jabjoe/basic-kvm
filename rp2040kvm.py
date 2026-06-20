@@ -41,14 +41,25 @@ Modifier = namedtuple('Modifier', ['has_ctrl', 'has_shift',
 
 class RP2040KVM:
     def __init__(self, tty):
-        self._con = serial.Serial(tty, 115200, timeout=0.1)
+        try:
+            self._con = serial.Serial(tty, 115200, timeout=0.1)
+        except serial.serialutil.SerialException as e:
+            logger.error(f"Failed to setup serial {tty} : {e}")
+            self._con = None
+        except OSError as e:
+            logger.error(f"Failed to setup serial {tty} : {e}")
+            self._con = None
         self._pressed = set()
 
     def sendline(self, line):
         logger.debug(f"KVM << {line}")
+        if not self._con:
+            return
         self._con.write(line.encode() + b"\r\n")
 
     def readline(self):
+        if not self._con:
+            return None
         line = self._con.readline().rstrip().decode()
         logger.debug(f"KVM >> {line}")
         return line
