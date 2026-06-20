@@ -1,5 +1,6 @@
 #! /usr/bin/env python3
 import logging
+import asyncio
 import glob
 import yaml
 import sys
@@ -52,6 +53,7 @@ class KVMApp:
             self._audio_toggle,
         ]
 
+        self._input_future = None
         self._serials_dropdown.set_model(self._serial_liststore)
         self._camdevs_dropdown.set_model(self._camdev_liststore)
 
@@ -217,6 +219,12 @@ class KVMApp:
         logger.debug(f"Keyboard modifier {mod}")
         return mod
 
+    def _do_async(self, coro):
+        if self._input_future:
+            self._input_future.result()
+        loop = asyncio.get_event_loop()
+        self._input_future = asyncio.run_coroutine_threadsafe(coro, loop)
+
     def _on_key_press_event(self, appwin, event):
         mod = self._get_as_modifier(event)
         keycode = event.hardware_keycode
@@ -230,7 +238,7 @@ class KVMApp:
         if not keycode:
             return
 
-        self._kvm.press_keyboard(mod, keycode)
+        self._do_async(self._kvm.press_keyboard(mod, keycode))
 
     def _on_key_release_event(self, appwin, event):
         mod = self._get_as_modifier(event)
@@ -245,7 +253,7 @@ class KVMApp:
         if not keycode:
             return
 
-        self._kvm.release_keyboard(mod, keycode)
+        self._do_async(self._kvm.release_keyboard(mod, keycode))
 
     def _on_button_event(self, appwin, event):
         if event.type == Gdk.EventType.BUTTON_RELEASE:
@@ -257,11 +265,11 @@ class KVMApp:
         if not self._kvm:
             return
 
-        self._kvm.update_mouse_abs(
+        self._do_async(self._kvm.update_mouse_abs(
             x=self._mousepos[0],
             y=self._mousepos[1],
             buttons=self._mouse_buttons,
-        )
+        ))
 
     def _on_enter_notify_event(self, appwin, event):
         logger.debug("In event box, grabbing focus.")
@@ -320,7 +328,7 @@ class KVMApp:
         if not self._kvm:
             return
 
-        self._kvm.update_mouse_abs(x=x, y=y, buttons=self._mouse_buttons)
+        self._do_async(self._kvm.update_mouse_abs(x=x, y=y, buttons=self._mouse_buttons))
 
     def _update_camsize(self):
         if self._srcobj:
@@ -435,10 +443,13 @@ class KVMApp:
                     return
         logger.info(f"No audio found for {vidname}")
 
+
 def on_activate(app):
     win = KVMApp(app)
 
 
-app = Gtk.Application()
-app.connect("activate", on_activate)
-app.run(sys.argv)
+if __name__ == "__main__":
+    asyncio.set_event_loop_policy(gi.events.GLibEventLoopPolicy())
+    app = Gtk.Application()
+    app.connect("activate", on_activate)
+    app.run(sys.argv)
