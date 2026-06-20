@@ -13,7 +13,7 @@ It's only got what I need, so it's basic, but it does the job I need.
 
 <p align="center"><img src="screenshot.png" width="750"/></p>
 
-It's all just Debian packaged Python libs, so if you have to use Pip etc, or just apt, it up to you. Though you will need some non-Python stuff too.
+It's all just Debian packaged Python libs, so Pip or not is up to you. Though you will need some non-Python stuff anyway.
 
 The full list of Debian packages is:
 
