@@ -390,21 +390,29 @@ class KVMApp:
                 logger.warning("Not expected KVM serial comms.")
 
     def _try_audio(self, vidname):
+        try:
+            import pulsectl
+        except ImportError:
+            logger.info("Install python pulsectrl for audio.")
+            return
+        pulse = pulsectl.Pulse('basic-kvm-ctl')
         # If it USB, it might have audio on another interface
         cards = glob.glob(f"/sys/class/video4linux/{vidname}/device/../*/sound/card*")
         for card in cards:
-            card = os.path.basename(card)
-            captureinfos = glob.glob(f"/proc/asound/{card}/*c/info")
-            for info in captureinfos:
-                with open(info) as f:
-                    cardnum = int(f.readline().split()[1])
-                    devnum = int(f.readline().split()[1])
-                    padev = f"hw:{cardnum}:{devnum}"
+            logger.debug(f"Found audio for {vidname}")
+            path = os.path.realpath(card).replace("/sys" ,"")
+
+            srcs = pulse.source_list()
+            for src in srcs:
+                if src.proplist['sysfs.path'] == path:
+                    logger.debug(f"Found in PulseAudio sysfs:{path}")
+                    padev = src.name
                     logger.info(f"Video has audio device {padev}")
                     s =f"pulsesrc client-name=basic-kvm device={padev} ! decodebin ! audioconvert ! audioresample ! pulsesink"
                     self._audio_pipeline = Gst.parse_launch(s)
                     self._audio_pipeline.set_state(Gst.State.PLAYING)
                     return
+        logger.info(f"No audio found for {vidname}")
 
 def on_activate(app):
     win = KVMApp(app)
