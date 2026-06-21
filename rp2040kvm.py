@@ -51,8 +51,6 @@ class RP2040KVM:
         if not self._con and self._tty:
             logger.info(f"Openning {self._tty}")
             self._con = await open_serial_connection(url=self._tty, baudrate=115200)
-            logger.info(f"Openned {self._tty}")
-
         return self._con
 
     async def check(self):
@@ -84,7 +82,6 @@ class RP2040KVM:
         except asyncio.TimeoutError:
             logger.warning(f"KVM timeout")
             return ""
-
 
     async def get_version(self):
         await self.sendline("v")
