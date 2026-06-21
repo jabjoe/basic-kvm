@@ -10,6 +10,9 @@ import serial.tools.list_ports
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gst", "1.0")
+
+from gi.events import GLibEventLoopPolicy
+
 from gi.repository import Gtk, Gdk, Gst
 
 import rp2040kvm
@@ -53,7 +56,7 @@ class KVMApp:
             self._audio_toggle,
         ]
 
-        self._input_futures = []
+        self._input_future = None
         self._serials_dropdown.set_model(self._serial_liststore)
         self._camdevs_dropdown.set_model(self._camdev_liststore)
 
@@ -219,16 +222,13 @@ class KVMApp:
         return mod
 
     def _do_async(self, coro):
-        logger.debug(f"Input futures {len(self._input_futures)}")
-        done = []
-        for f in self._input_futures:
-            if f.done():
-                f.result()
-                done += [f]
-        for d in done:
-            self._input_futures.remove(d)
+        if self._input_future:
+            logger.debug("Wait for previous")
+            self._input_future.result()
+            logger.debug("Done with previous")
+
         loop = asyncio.get_event_loop()
-        self._input_future += [asyncio.run_coroutine_threadsafe(coro, loop)]
+        self._input_future = loop.create_task(coro)
 
     def _on_key_press_event(self, appwin, event):
         mod = self._get_as_modifier(event)
@@ -412,16 +412,12 @@ class KVMApp:
 
         if self._inputserial != inputserial or (not self._kvm and inputserial):
             self._inputserial = inputserial
-            for f in self._input_futures:
-                f.cancel()
-            self._input_futures = []
+            if self._input_future:
+                self._input_future.cancel()
+                self._input_future = None
             self._kvm = None  # Make sure any serial is released.
             self._kvm = rp2040kvm.RP2040KVM(inputserial)
-            if self._kvm.get_version() == 0:
-                logger.info(f"Serial input setup with {inputserial}")
-            else:
-                self._kvm = None
-                logger.warning("Not expected KVM serial comms.")
+            self._do_async(self._kvm.check())
 
     def _try_audio(self):
         if not self._audio_toggle.get_active():
@@ -457,7 +453,7 @@ def on_activate(app):
 
 
 if __name__ == "__main__":
-    asyncio.set_event_loop_policy(gi.events.GLibEventLoopPolicy())
+    asyncio.set_event_loop_policy(GLibEventLoopPolicy())
     app = Gtk.Application()
     app.connect("activate", on_activate)
     app.run(sys.argv)

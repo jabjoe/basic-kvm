@@ -1,7 +1,9 @@
-from collections import namedtuple
-import sys
+
 from serial_asyncio import open_serial_connection
+from collections import namedtuple
 import logging
+import asyncio
+import sys
 
 logging.basicConfig(stream=sys.stdout, level=logging.WARNING)
 
@@ -46,20 +48,43 @@ class RP2040KVM:
         self._pressed = set()
 
     async def get_con(self):
-        if not self._con:
+        if not self._con and self._tty:
+            logger.info(f"Openning {self._tty}")
             self._con = await open_serial_connection(url=self._tty, baudrate=115200)
+            logger.info(f"Openned {self._tty}")
+
         return self._con
 
+    async def check(self):
+        v = await self.get_version()
+        if v != 0:
+            logger.error(f"Invaid serial response for {self._tty}")
+            self._con = None
+            self._tty = None
+
     async def sendline(self, line):
+        con = await self.get_con()
+        if not con:
+            return
+        reader, writer = con
+        writer.write(line.encode() + b"\r\n")
         logger.debug(f"KVM << {line}")
-        reader, writer = self.get_con()
-        await writer.write(line.encode() + b"\r\n")
 
     async def readline(self):
-        reader, writer = self.get_con()
-        line = await reader.readline().rstrip().decode()
-        logger.debug(f"KVM >> {line}")
-        return line
+        con = await self.get_con()
+        if not con:
+            return
+        reader, writer = con
+        try:
+            async with asyncio.timeout(0.5):
+                line = await reader.readline()
+                line = line.rstrip().decode()
+                logger.debug(f"KVM >> {line}")
+                return line
+        except asyncio.TimeoutError:
+            logger.warning(f"KVM timeout")
+            return ""
+
 
     async def get_version(self):
         await self.sendline("v")
