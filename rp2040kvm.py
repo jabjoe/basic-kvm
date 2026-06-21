@@ -1,6 +1,6 @@
 from collections import namedtuple
 import sys
-import serial
+from serial_asyncio import open_serial_connection
 import logging
 
 logging.basicConfig(stream=sys.stdout, level=logging.WARNING)
@@ -41,46 +41,43 @@ Modifier = namedtuple('Modifier', ['has_ctrl', 'has_shift',
 
 class RP2040KVM:
     def __init__(self, tty):
-        try:
-            self._con = serial.Serial(tty, 115200, timeout=0.1)
-        except serial.serialutil.SerialException as e:
-            logger.error(f"Failed to setup serial {tty} : {e}")
-            self._con = None
-        except OSError as e:
-            logger.error(f"Failed to setup serial {tty} : {e}")
-            self._con = None
+        self._tty = tty
+        self._con = None
         self._pressed = set()
 
-    def sendline(self, line):
-        logger.debug(f"KVM << {line}")
+    async def get_con(self):
         if not self._con:
-            return
-        self._con.write(line.encode() + b"\r\n")
+            self._con = await open_serial_connection(url=self._tty, baudrate=115200)
+        return self._con
 
-    def readline(self):
-        if not self._con:
-            return None
-        line = self._con.readline().rstrip().decode()
+    async def sendline(self, line):
+        logger.debug(f"KVM << {line}")
+        reader, writer = self.get_con()
+        await writer.write(line.encode() + b"\r\n")
+
+    async def readline(self):
+        reader, writer = self.get_con()
+        line = await reader.readline().rstrip().decode()
         logger.debug(f"KVM >> {line}")
         return line
 
-    def get_version(self):
-        self.sendline("v")
-        l1 = self.readline()
-        l2 = self.readline()
+    async def get_version(self):
+        await self.sendline("v")
+        l1 = await self.readline()
+        l2 = await self.readline()
         if l2 == 'OK' and l1.startswith("version:"):
             return int(l1[8:])
         logger.error(f'Command "v" failed, l1:"{l1}" l2:"{l2}"')
 
-    def do_cmd(self, cmd):
-        self.sendline(cmd)
-        l = self.readline()
+    async def do_cmd(self, cmd):
+        await self.sendline(cmd)
+        l = await self.readline()
         if l == 'OK':
             return True
         logger.error(f'Command "{cmd}" failed with : {l}')
 
-    def update_mouse_abs(self, x, y, buttons):
-        self.do_cmd(f"m %u %u %u 0 0" % (buttons, x, y))
+    async def update_mouse_abs(self, x, y, buttons):
+        await self.do_cmd(f"m %u %u %u 0 0" % (buttons, x, y))
 
     def translate_keycode(self, keycode):
         keycode-=8 # There is an 8 offset between evdev and libinput keycodes
@@ -91,19 +88,19 @@ class RP2040KVM:
             return
         return keycode
 
-    def release_keyboard(self, modifier, keycode):
+    async def release_keyboard(self, modifier, keycode):
         if keycode not in self._pressed:
             return
         self._pressed.remove(keycode)
-        self.update_keyboard(modifier)
+        await self.update_keyboard(modifier)
 
-    def press_keyboard(self, modifier, keycode):
+    async def press_keyboard(self, modifier, keycode):
         if len(self._pressed) >= 6:
             return
         self._pressed.add(keycode)
-        self.update_keyboard(modifier)
+        await self.update_keyboard(modifier)
 
-    def update_keyboard(self, modifier):
+    async def update_keyboard(self, modifier):
         mod = 0
         mod |= 1 if modifier.has_ctrl else 0
         mod |= 2 if modifier.has_shift else 0
@@ -114,4 +111,4 @@ class RP2040KVM:
             keycodes += ['0'] * (6 - len(keycodes))
         cmd = "k %u " % mod
         cmd += " ".join(keycodes)
-        self.do_cmd(cmd)
+        await self.do_cmd(cmd)

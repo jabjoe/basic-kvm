@@ -412,6 +412,9 @@ class KVMApp:
 
         if self._inputserial != inputserial or (not self._kvm and inputserial):
             self._inputserial = inputserial
+            for f in self._input_futures:
+                f.cancel()
+            self._input_futures = []
             self._kvm = None  # Make sure any serial is released.
             self._kvm = rp2040kvm.RP2040KVM(inputserial)
             if self._kvm.get_version() == 0:
