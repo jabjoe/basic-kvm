@@ -53,7 +53,7 @@ class KVMApp:
             self._audio_toggle,
         ]
 
-        self._input_future = None
+        self._input_futures = []
         self._serials_dropdown.set_model(self._serial_liststore)
         self._camdevs_dropdown.set_model(self._camdev_liststore)
 
@@ -65,7 +65,6 @@ class KVMApp:
         self._box.connect("button-release-event", self._on_button_event)
         self._audio_toggle.connect("toggled", self._on_audio_toggle)
         self._refresh_btn.connect("clicked", self._on_refresh_click)
-
 
         self._wipe_current()
 
@@ -220,10 +219,16 @@ class KVMApp:
         return mod
 
     def _do_async(self, coro):
-        if self._input_future:
-            self._input_future.result()
+        logger.debug(f"Input futures {len(self._input_futures)}")
+        done = []
+        for f in self._input_futures:
+            if f.done():
+                f.result()
+                done += [f]
+        for d in done:
+            self._input_futures.remove(d)
         loop = asyncio.get_event_loop()
-        self._input_future = asyncio.run_coroutine_threadsafe(coro, loop)
+        self._input_future += [asyncio.run_coroutine_threadsafe(coro, loop)]
 
     def _on_key_press_event(self, appwin, event):
         mod = self._get_as_modifier(event)
