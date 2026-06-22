@@ -1,4 +1,3 @@
-
 from serial_asyncio import open_serial_connection
 from collections import namedtuple
 import logging
@@ -50,7 +49,11 @@ class RP2040KVM:
     async def get_con(self):
         if not self._con and self._tty:
             logger.info(f"Openning {self._tty}")
-            self._con = await open_serial_connection(url=self._tty, baudrate=115200)
+            try:
+                self._con = await open_serial_connection(url=self._tty, baudrate=115200)
+            except OSError as e:
+                logger.warning(f"Failed to open {self._tty}")
+                self._tty = None
         return self._con
 
     async def check(self):
@@ -134,3 +137,9 @@ class RP2040KVM:
         cmd = "k %u " % mod
         cmd += " ".join(keycodes)
         await self.do_cmd(cmd)
+
+
+if __name__ == "__main__":
+    logger.setLevel(logging.DEBUG)
+    kvm = RP2040KVM(sys.argv[1])
+    asyncio.run(kvm.check())
