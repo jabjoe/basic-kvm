@@ -1,5 +1,4 @@
 #! /usr/bin/env python3
-from collections import deque
 import logging
 import asyncio
 import glob
@@ -57,7 +56,6 @@ class KVMApp:
             self._audio_toggle,
         ]
 
-        self._queue = deque()
         self._input_future = None
         self._serials_dropdown.set_model(self._serial_liststore)
         self._camdevs_dropdown.set_model(self._camdev_liststore)
@@ -223,27 +221,14 @@ class KVMApp:
         logger.debug(f"Keyboard modifier {mod}")
         return mod
 
-    def _do_next_async(self):
-        self._input_future.result()
-        if not len(self._queue):
-            logger.debug("Caught up with input")
-            return
-        coro = self._queue.popleft()
-        loop = asyncio.get_event_loop()
-        self._input_future = loop.create_task(coro)
-        self._input_future.add_done_callback(self._do_next_async)
-
     def _do_async(self, coro):
         if self._input_future:
             if not self._input_future.done():
-                logger.debug("Previous input not already done, queuing")
-                self._queue.append(coro)
-                return
+                logger.debug("Previous input not already done")
             self._input_future.result()
 
         loop = asyncio.get_event_loop()
         self._input_future = loop.create_task(coro)
-        self._input_future.add_done_callback(self._do_next_async)
 
     def _on_key_press_event(self, appwin, event):
         mod = self._get_as_modifier(event)
@@ -427,14 +412,12 @@ class KVMApp:
 
         if self._inputserial != inputserial or (not self._kvm and inputserial):
             self._inputserial = inputserial
-            self._queue = deque()
             if self._input_future:
                 self._input_future.cancel()
                 self._input_future = None
             self._kvm = None  # Make sure any serial is released.
-            if inputserial:
-                self._kvm = rp2040kvm.RP2040KVM(inputserial)
-                self._do_async(self._kvm.check())
+            self._kvm = rp2040kvm.RP2040KVM(inputserial)
+            self._do_async(self._kvm.check())
 
     def _try_audio(self):
         if not self._audio_toggle.get_active():
