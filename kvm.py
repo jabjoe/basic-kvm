@@ -224,7 +224,8 @@ class KVMApp:
     def _do_async(self, coro):
         if self._input_future:
             if not self._input_future.done():
-                logger.debug("Previous input not already done")
+                logger.error("Previous input not already done")
+                return
             self._input_future.result()
 
         loop = asyncio.get_event_loop()
