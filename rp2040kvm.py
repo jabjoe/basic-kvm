@@ -45,6 +45,7 @@ class RP2040KVM:
         self._tty = tty
         self._con = None
         self._pressed = set()
+        self._debug = False
 
     async def get_con(self):
         if not self._con and self._tty:
@@ -101,8 +102,23 @@ class RP2040KVM:
             return True
         logger.error(f'Command "{cmd}" failed with : {l}')
 
+    async def do_bin(self, data):
+        con = await self.get_con()
+        if not con:
+            return
+        reader, writer = con
+        writer.write(data)
+        logger.debug(f"KVM << {data}")
+        l = await self.readline()
+        if l == 'OK':
+            return True
+        logger.error(f'Binary Command failed with : {l}')
+
     async def update_mouse_abs(self, x, y, buttons):
-        await self.do_cmd(f"m %u %u %u 0 0" % (buttons, x, y))
+        if self._debug:
+            await self.do_cmd(f"m %u %u %u 0 0" % (buttons, x, y))
+        else:
+            await self._do_bin(struct.pack("<BBHHBB", 2, buttons, x, y, 0, 0))
 
     def translate_keycode(self, keycode):
         keycode-=8 # There is an 8 offset between evdev and libinput keycodes
@@ -131,12 +147,16 @@ class RP2040KVM:
         mod |= 2 if modifier.has_shift else 0
         mod |= 4 if modifier.has_alt else 0
         mod |= 8 if modifier.has_super else 0
-        keycodes = [str(k) for k in self._pressed]
+        keycodes = list(self._pressed)
         if len(keycodes) < 6:
-            keycodes += ['0'] * (6 - len(keycodes))
-        cmd = "k %u " % mod
-        cmd += " ".join(keycodes)
-        await self.do_cmd(cmd)
+            keycodes += [0] * (6 - len(keycodes))
+
+        if self._debug:
+            cmd = "k %u " % mod
+            cmd += " ".join([str(k) for k in keycodes])
+            await self.do_cmd(cmd)
+        else:
+            await self._do_bin(struct.pack("<BBBBBBBB", 1, mod, *keycodes))
 
 
 if __name__ == "__main__":
