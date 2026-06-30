@@ -99,7 +99,10 @@ class KVMApp:
                             self._serial_liststore, serial
                         )
                         if index >= 0:
+                            logger.info(f"Found loaded serial at dropdown index {index}")
                             self._serials_dropdown.set_active(index)
+                        else:
+                            logger.warning(f"Loaded serial not found in dropdown")
                     self._audio_toggle.set_active(config.get("hasaudio",True))
                     loglevel = config.get("loglevel")
                     if loglevel:
@@ -210,6 +213,7 @@ class KVMApp:
             else None
         )
         self._resetup(camdev=camdev, inputserial=inputserial)
+        self._save_config()
 
     def _get_as_modifier(self, event):
         mod = rp2040kvm.Modifier(
