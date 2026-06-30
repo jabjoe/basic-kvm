@@ -45,7 +45,7 @@ class RP2040KVM:
         self._tty = tty
         self._con = None
         self._pressed = set()
-        self._debug = False
+        self._version = 0
 
     async def get_con(self):
         if not self._con and self._tty:
@@ -59,10 +59,12 @@ class RP2040KVM:
 
     async def check(self):
         v = await self.get_version()
-        if v != 0:
+        if v is None or v > 1:
             logger.error(f"Invaid serial response for {self._tty}")
             self._con = None
             self._tty = None
+        else:
+            self._version = v
 
     async def sendline(self, line):
         con = await self.get_con()
@@ -115,7 +117,7 @@ class RP2040KVM:
         logger.error(f'Binary Command failed with : {l}')
 
     async def update_mouse_abs(self, x, y, buttons):
-        if self._debug:
+        if self._version == 0:
             await self.do_cmd(f"m %u %u %u 0 0" % (buttons, x, y))
         else:
             await self._do_bin(struct.pack("<BBHHBB", 2, buttons, x, y, 0, 0))
@@ -151,7 +153,7 @@ class RP2040KVM:
         if len(keycodes) < 6:
             keycodes += [0] * (6 - len(keycodes))
 
-        if self._debug:
+        if self._version == 0:
             cmd = "k %u " % mod
             cmd += " ".join([str(k) for k in keycodes])
             await self.do_cmd(cmd)
