@@ -194,22 +194,26 @@ class FakeSerial:
         os.write(self.master_fd, b"OK\r\n")
 
 
+async def tests(kvm):
+    await kvm.check()
+    await kvm.update_mouse_abs(200,200,0)
+    await kvm.press_keyboard(Modifier(False,False,False,False),30)
+    await kvm.release_keyboard(Modifier(False,False,False,False),30)
+
+
 async def test():
-    test = FakeSerial()
-    kvm = RP2040KVM(test.slave_path)
+    if len(sys.argv) > 1:
+        kvm = RP2040KVM(sys.argv[1])
+        await tests(kvm)
+    else:
+        test = FakeSerial()
+        kvm = RP2040KVM(test.slave_path)
+        loop = asyncio.get_running_loop()
+        loop.add_reader(test.master_fd, test.test_data_process)
+        await tests(kvm)
+        test.version = 1
+        await tests(kvm)
 
-    loop = asyncio.get_running_loop()
-    loop.add_reader(test.master_fd, test.test_data_process)
-
-    await kvm.check()
-    await kvm.update_mouse_abs(200,200,0)
-    await kvm.press_keyboard(Modifier(False,False,False,False),30)
-    await kvm.release_keyboard(Modifier(False,False,False,False),30)
-    test.version = 1
-    await kvm.check()
-    await kvm.update_mouse_abs(200,200,0)
-    await kvm.press_keyboard(Modifier(False,False,False,False),30)
-    await kvm.release_keyboard(Modifier(False,False,False,False),30)
 
 if __name__ == "__main__":
     logger.setLevel(logging.DEBUG)
