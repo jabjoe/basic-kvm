@@ -110,6 +110,7 @@ class RP2040KVM:
         if not con:
             return
         reader, writer = con
+        data = b'b' + data
         writer.write(data)
         logger.debug(f"KVM << {data}")
         l = await self.readline()
@@ -161,8 +162,11 @@ class RP2040KVM:
         else:
             await self.do_bin(struct.pack("<BBBBBBBB", 1, mod, *keycodes))
 
+async def test(kvm):
+    await kvm.check()
+    await kvm.update_mouse_abs(200,200,0)
 
 if __name__ == "__main__":
     logger.setLevel(logging.DEBUG)
     kvm = RP2040KVM(sys.argv[1])
-    asyncio.run(kvm.check())
+    asyncio.run(test(kvm))
