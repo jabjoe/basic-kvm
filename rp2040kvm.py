@@ -2,6 +2,7 @@ from serial_asyncio import open_serial_connection
 from collections import namedtuple
 import logging
 import asyncio
+import struct
 import sys
 
 logging.basicConfig(stream=sys.stdout, level=logging.WARNING)
@@ -120,7 +121,7 @@ class RP2040KVM:
         if self._version == 0:
             await self.do_cmd(f"m %u %u %u 0 0" % (buttons, x, y))
         else:
-            await self._do_bin(struct.pack("<BBHHBB", 2, buttons, x, y, 0, 0))
+            await self.do_bin(struct.pack("<BBHHBB", 2, buttons, x, y, 0, 0))
 
     def translate_keycode(self, keycode):
         keycode-=8 # There is an 8 offset between evdev and libinput keycodes
@@ -158,7 +159,7 @@ class RP2040KVM:
             cmd += " ".join([str(k) for k in keycodes])
             await self.do_cmd(cmd)
         else:
-            await self._do_bin(struct.pack("<BBBBBBBB", 1, mod, *keycodes))
+            await self.do_bin(struct.pack("<BBBBBBBB", 1, mod, *keycodes))
 
 
 if __name__ == "__main__":
