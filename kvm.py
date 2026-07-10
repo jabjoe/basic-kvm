@@ -132,11 +132,17 @@ class KVMApp:
         logger.info("Save config")
         try:
             with open("config.yaml", "w") as f:
+                loglevel = {
+                    logging.INFO : "INFO",
+                    logging.DEBUG: "DEBUG"
+                }.get(logger.level)
                 config = {
                     "camera": self._webcam,
                     "serial": self._inputserial,
                     "hasaudio" : self._audio_toggle.get_active(),
                 }
+                if loglevel:
+                    config["loglevel"]=loglevel
                 yaml.dump(config, f)
         except Exception as e:
             logger.error(f"Failed to save config : {e}")
