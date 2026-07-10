@@ -335,6 +335,10 @@ class KVMApp:
         self._mousepos[0] = x
         self._mousepos[1] = y
 
+        if self._input_future and not self._input_future.done():
+            logger.debug("Dropping mouse move under stress")
+            return
+
         if not self._kvm:
             return
 
