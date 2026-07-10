@@ -4,6 +4,7 @@ import logging
 import asyncio
 import struct
 import sys
+import os
 
 logging.basicConfig(stream=sys.stdout, level=logging.WARNING)
 
@@ -35,6 +36,9 @@ linux2hid = [  0,  41,  30,  31,  32,  33,  34,  35,
   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
   0,   0,   0,   0,   0,   0,   0,   0]
+
+BINKEYBOARD = 1
+BINMOUSE = 2
 
 
 Modifier = namedtuple('Modifier', ['has_ctrl', 'has_shift',
@@ -122,7 +126,7 @@ class RP2040KVM:
         if self._version == 0:
             await self.do_cmd(f"m %u %u %u 0 0" % (buttons, x, y))
         else:
-            await self.do_bin(struct.pack("<BBHHBB", 2, buttons, x, y, 0, 0))
+            await self.do_bin(struct.pack("<BBHHBB", BINMOUSE, buttons, x, y, 0, 0))
 
     def translate_keycode(self, keycode):
         keycode-=8 # There is an 8 offset between evdev and libinput keycodes
@@ -160,13 +164,53 @@ class RP2040KVM:
             cmd += " ".join([str(k) for k in keycodes])
             await self.do_cmd(cmd)
         else:
-            await self.do_bin(struct.pack("<BBBBBBBB", 1, mod, *keycodes))
+            await self.do_bin(struct.pack("<BBBBBBBB", BINKEYBOARD, mod, *keycodes))
 
-async def test(kvm):
+
+class FakeSerial:
+    def __init__(self):
+        self.master_fd, self._slave_fd = os.openpty()
+
+        self.slave_path = os.ttyname(self._slave_fd)
+
+        print("Master:", os.ttyname(self.master_fd))
+        print("Slave:", self.slave_path)
+
+        self._reader = os.fdopen(self.master_fd, "rb")
+        self.version = 0
+
+    def test_data_process(self):
+        c = self._reader.read(1)
+        if c == b'b':
+            packet = c + self._reader.read(8)
+            line = b''
+            print("PACKET", packet)
+        else:
+            packet = b''
+            line = c + self._reader.readline().strip()
+            print("LINE", line)
+        if line == b'v':
+            os.write(self.master_fd, b"version: %u\r\n" % self.version)
+        os.write(self.master_fd, b"OK\r\n")
+
+
+async def test():
+    test = FakeSerial()
+    kvm = RP2040KVM(test.slave_path)
+
+    loop = asyncio.get_running_loop()
+    loop.add_reader(test.master_fd, test.test_data_process)
+
     await kvm.check()
     await kvm.update_mouse_abs(200,200,0)
+    await kvm.press_keyboard(Modifier(False,False,False,False),30)
+    await kvm.release_keyboard(Modifier(False,False,False,False),30)
+    test.version = 1
+    await kvm.check()
+    await kvm.update_mouse_abs(200,200,0)
+    await kvm.press_keyboard(Modifier(False,False,False,False),30)
+    await kvm.release_keyboard(Modifier(False,False,False,False),30)
 
 if __name__ == "__main__":
     logger.setLevel(logging.DEBUG)
-    kvm = RP2040KVM(sys.argv[1])
-    asyncio.run(test(kvm))
+    asyncio.run(test())
