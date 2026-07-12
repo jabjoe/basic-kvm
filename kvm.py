@@ -1,5 +1,6 @@
 #! /usr/bin/env python3
 import logging
+import asyncio
 import glob
 import yaml
 import sys
@@ -9,6 +10,9 @@ import serial.tools.list_ports
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gst", "1.0")
+
+from gi.events import GLibEventLoopPolicy
+
 from gi.repository import Gtk, Gdk, Gst
 
 import rp2040kvm
@@ -52,6 +56,7 @@ class KVMApp:
             self._audio_toggle,
         ]
 
+        self._input_future = None
         self._serials_dropdown.set_model(self._serial_liststore)
         self._camdevs_dropdown.set_model(self._camdev_liststore)
 
@@ -63,7 +68,6 @@ class KVMApp:
         self._box.connect("button-release-event", self._on_button_event)
         self._audio_toggle.connect("toggled", self._on_audio_toggle)
         self._refresh_btn.connect("clicked", self._on_refresh_click)
-
 
         self._wipe_current()
 
@@ -95,7 +99,10 @@ class KVMApp:
                             self._serial_liststore, serial
                         )
                         if index >= 0:
+                            logger.info(f"Found loaded serial at dropdown index {index}")
                             self._serials_dropdown.set_active(index)
+                        else:
+                            logger.warning(f"Loaded serial not found in dropdown")
                     self._audio_toggle.set_active(config.get("hasaudio",True))
                     loglevel = config.get("loglevel")
                     if loglevel:
@@ -125,11 +132,17 @@ class KVMApp:
         logger.info("Save config")
         try:
             with open("config.yaml", "w") as f:
+                loglevel = {
+                    logging.INFO : "INFO",
+                    logging.DEBUG: "DEBUG"
+                }.get(logger.level)
                 config = {
                     "camera": self._webcam,
                     "serial": self._inputserial,
                     "hasaudio" : self._audio_toggle.get_active(),
                 }
+                if loglevel:
+                    config["loglevel"]=loglevel
                 yaml.dump(config, f)
         except Exception as e:
             logger.error(f"Failed to save config : {e}")
@@ -206,6 +219,7 @@ class KVMApp:
             else None
         )
         self._resetup(camdev=camdev, inputserial=inputserial)
+        self._save_config()
 
     def _get_as_modifier(self, event):
         mod = rp2040kvm.Modifier(
@@ -216,6 +230,16 @@ class KVMApp:
         )
         logger.debug(f"Keyboard modifier {mod}")
         return mod
+
+    def _do_async(self, coro):
+        if self._input_future:
+            if not self._input_future.done():
+                logger.error("Previous input not already done")
+                return
+            self._input_future.result()
+
+        loop = asyncio.get_event_loop()
+        self._input_future = loop.create_task(coro)
 
     def _on_key_press_event(self, appwin, event):
         mod = self._get_as_modifier(event)
@@ -230,7 +254,7 @@ class KVMApp:
         if not keycode:
             return
 
-        self._kvm.press_keyboard(mod, keycode)
+        self._do_async(self._kvm.press_keyboard(mod, keycode))
 
     def _on_key_release_event(self, appwin, event):
         mod = self._get_as_modifier(event)
@@ -245,7 +269,7 @@ class KVMApp:
         if not keycode:
             return
 
-        self._kvm.release_keyboard(mod, keycode)
+        self._do_async(self._kvm.release_keyboard(mod, keycode))
 
     def _on_button_event(self, appwin, event):
         if event.type == Gdk.EventType.BUTTON_RELEASE:
@@ -257,11 +281,11 @@ class KVMApp:
         if not self._kvm:
             return
 
-        self._kvm.update_mouse_abs(
+        self._do_async(self._kvm.update_mouse_abs(
             x=self._mousepos[0],
             y=self._mousepos[1],
             buttons=self._mouse_buttons,
-        )
+        ))
 
     def _on_enter_notify_event(self, appwin, event):
         logger.debug("In event box, grabbing focus.")
@@ -317,10 +341,14 @@ class KVMApp:
         self._mousepos[0] = x
         self._mousepos[1] = y
 
+        if self._input_future and not self._input_future.done():
+            logger.debug("Dropping mouse move under stress")
+            return
+
         if not self._kvm:
             return
 
-        self._kvm.update_mouse_abs(x=x, y=y, buttons=self._mouse_buttons)
+        self._do_async(self._kvm.update_mouse_abs(x=x, y=y, buttons=self._mouse_buttons))
 
     def _update_camsize(self):
         if self._srcobj:
@@ -399,13 +427,12 @@ class KVMApp:
 
         if self._inputserial != inputserial or (not self._kvm and inputserial):
             self._inputserial = inputserial
+            if self._input_future:
+                self._input_future.cancel()
+                self._input_future = None
             self._kvm = None  # Make sure any serial is released.
             self._kvm = rp2040kvm.RP2040KVM(inputserial)
-            if self._kvm.get_version() == 0:
-                logger.info(f"Serial input setup with {inputserial}")
-            else:
-                self._kvm = None
-                logger.warning("Not expected KVM serial comms.")
+            self._do_async(self._kvm.check())
 
     def _try_audio(self):
         if not self._audio_toggle.get_active():
@@ -435,10 +462,13 @@ class KVMApp:
                     return
         logger.info(f"No audio found for {vidname}")
 
+
 def on_activate(app):
     win = KVMApp(app)
 
 
-app = Gtk.Application()
-app.connect("activate", on_activate)
-app.run(sys.argv)
+if __name__ == "__main__":
+    asyncio.set_event_loop_policy(GLibEventLoopPolicy())
+    app = Gtk.Application()
+    app.connect("activate", on_activate)
+    app.run(sys.argv)
